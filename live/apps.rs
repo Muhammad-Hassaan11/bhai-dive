@@ -80,6 +80,12 @@ pub fn launch(id: &str) -> Result<()> {
     execute(&format!("shell:AppsFolder\\{id}"))
 }
 
+/// Opens a folder of Bhai's own in File Explorer.
+pub fn folder(path: &std::path::Path) -> Result<()> {
+    ensure!(path.is_dir(), "There is no such folder");
+    execute(&path.to_string_lossy())
+}
+
 pub fn web(url: &str) -> Result<()> {
     execute(&address(url)?)
 }

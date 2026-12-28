@@ -29,15 +29,17 @@ fn ask(label: &str) -> io::Result<String> {
     Ok(line.trim().to_owned())
 }
 
-/// Started from Explorer, the console belongs to us alone and only gets in the way.
+/// Started from Explorer, the console belongs to us alone. Even hidden it can come to the front
+/// and look like the window to work in, so let it go.
 fn hide_own_console() {
     use windows::Win32::{
-        System::Console::{GetConsoleProcessList, GetConsoleWindow},
+        System::Console::{FreeConsole, GetConsoleProcessList, GetConsoleWindow},
         UI::WindowsAndMessaging::{ShowWindow, SW_HIDE},
     };
     unsafe {
         if GetConsoleProcessList(&mut [0; 2]) == 1 {
             let _ = ShowWindow(GetConsoleWindow(), SW_HIDE);
+            let _ = FreeConsole();
         }
     }
 }

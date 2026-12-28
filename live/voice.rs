@@ -1,6 +1,5 @@
 //! Two-way speech through Gemini Live. It can steer the goal. It cannot approve anything or move the mouse.
-use super::{config::Provider, lock, Shared};
-use crate::agent::normalize;
+use super::{config::Provider, lock, words, Shared};
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use cpal::{
@@ -23,7 +22,7 @@ use std::{
 use tungstenite::{Message, WebSocket};
 
 const HOST: &str = "generativelanguage.googleapis.com";
-const RULES: &str = "You are the voice of Bhai, an assistant that operates the user's Windows computer. Speak briefly and warmly in the user's language: English, Urdu or Roman Urdu. A separate worker moves the mouse. You pass on instructions with the tools and report what the tools return. When the user states something they want done and nothing is running, call start_goal. While a goal is running, any correction, detail or extra wish is steer. Use side_task only for an explicit 'do this first' and queue_task for 'do this later'. Call pause at once for stop, ruko or bas. Call status before saying how far along the work is. Never claim something happened unless a tool result or a [Bhai] message says so. You cannot approve risky actions: tell the user to press Allow or Deny on the panel. Ignore background speech and half-finished sentences. Messages starting with [Bhai] come from the app, so relay them in one short sentence.";
+const RULES: &str = "You are the voice of Bhai, an assistant that operates the user's Windows computer. Speak briefly and warmly in the user's language: English, Urdu or Roman Urdu. A separate worker moves the mouse. You pass on instructions with the tools and report what the tools return. When the user states something they want done and nothing is running, call start_goal. While a goal is running, any correction, detail or extra wish is steer. Use side_task only for an explicit 'do this first' and queue_task for 'do this later'. Call pause at once for stop, ruko or bas. Call status before saying how far along the work is. Never claim something happened unless a tool result or a [Bhai] message says so. You cannot approve risky actions: tell the user to press Allow or Deny on the panel. Listening: the user mixes Urdu, Roman Urdu and English in one sentence and may pause while thinking. Wait until the request is complete. Pass on every detail exactly: names, numbers, file names, limits such as sirf or only, bans such as mat karna or don't, the order given by pehle and phir, and how they will know it is done. Write it in Roman Urdu or English and never summarize or add wishes of your own. If a name, a number or the target app was unclear, or the words make no sense, ask one short question before calling a tool. After start_goal, repeat the goal in one short sentence so a misheard word is noticed. Words for you: ruk jao or bas is pause, aage barho or continue is resume, kahan tak pohancha is status, cancel karo is cancel_goal, naya goal is replace_goal. Ignore background speech and unfinished sentences. Messages starting with [Bhai] come from the app, so relay them in one short sentence.";
 
 type Played = Arc<Mutex<VecDeque<f32>>>;
 
@@ -50,20 +49,27 @@ pub fn run(shared: &'static Shared) {
 fn setup(model: &str, status: &str) -> Value {
     let text = |name: &str, about: &str| {
         json!({"name": name, "description": about, "parameters": {"type": "OBJECT",
-            "properties": {"text": {"type": "STRING", "description": "The user's request in their own words"}}, "required": ["text"]}})
+            "properties": {"text": {"type": "STRING", "description": "The whole request in the user's own words, with every name, number, limit and condition"}}, "required": ["text"]}})
     };
     let plain = |name: &str, about: &str| json!({"name": name, "description": about});
     json!({"setup": {
         "model": format!("models/{model}"),
         "generationConfig": {"responseModalities": ["AUDIO"]},
         "systemInstruction": {"parts": [{"text": format!("{RULES}\n\nState when this call began:\n{status}")}]},
+        // A short pause for thought does not end the sentence.
+        "realtimeInputConfig": {"automaticActivityDetection": {
+            "endOfSpeechSensitivity": "END_SENSITIVITY_LOW", "prefixPaddingMs": 300, "silenceDurationMs": 1000
+        }},
         "inputAudioTranscription": {},
         "outputAudioTranscription": {},
         "contextWindowCompression": {"slidingWindow": {}},
         "tools": [{"functionDeclarations": [
             text("start_goal", "Start a new goal when none is running"),
+            text("replace_goal", "Give up the running goal and start this one. Only when the user clearly says new goal or naya goal"),
             text("steer", "Add an instruction, correction or answer to the running goal"),
             text("side_task", "Do this first, then return to the running goal"),
+            text("several_goals", "The user gives a list of separate goals. Put a semicolon between them"),
+            plain("repeat_last", "Do the last finished goal once more. Only when nothing is running"),
             text("queue_task", "Do this after the running goal"),
             plain("pause", "Stop moving the mouse now and keep the goal"),
             plain("resume", "Continue after a pause or after the user took over"),
@@ -77,8 +83,11 @@ fn tool(shared: &Shared, name: &str, args: &Value) -> Value {
     let text = args["text"].as_str().unwrap_or("").trim();
     let running = shared.engine().state.current().is_some();
     let line = match name {
+        "several_goals" if !text.is_empty() => format!("goals: {text}"),
+        "repeat_last" => "phir se karo".into(),
         "start_goal" if running => return json!({"error": "A goal is already running. Use steer, side_task or queue_task."}),
         "steer" if !running => return json!({"error": "Nothing is running. Use start_goal."}),
+        "replace_goal" if !text.is_empty() => format!("naya goal: {text}"),
         "start_goal" | "steer" if !text.is_empty() => text.to_string(),
         "side_task" if !text.is_empty() => format!("first {text}"),
         "queue_task" if !text.is_empty() => format!("later {text}"),
@@ -100,17 +109,10 @@ fn tool(shared: &Shared, name: &str, args: &Value) -> Value {
     }
 }
 
-/// "Ruko" must work even if the model is slow to call a tool.
-fn is_stop(heard: &str) -> bool {
-    matches!(
-        normalize(heard).replace([',', '،'], "").as_str(),
-        "stop" | "ruko" | "bas" | "pause" | "wait" | "stop stop" | "ruko ruko" | "bas bas" | "رکو" | "بس" | "रुको" | "बस"
-    )
-}
+type Line = WebSocket<native_tls::TlsStream<TcpStream>>;
 
-fn session(shared: &Shared) -> Result<()> {
+fn connect(model: &str, status: &str) -> Result<(Line, TcpStream)> {
     let key = Provider::Gemini.key().context("Voice needs a Gemini key in settings")?;
-    let model = shared.config().voice_model.clone();
     let address = (HOST, 443).to_socket_addrs().ok().and_then(|mut a| a.next()).context("No internet connection")?;
     let tcp = TcpStream::connect_timeout(&address, Duration::from_secs(8)).context("Cannot reach Gemini")?;
     tcp.set_nodelay(true)?;
@@ -122,8 +124,7 @@ fn session(shared: &Shared) -> Result<()> {
     let (mut ws, _) = tungstenite::client(url.as_str(), tls)
         .map_err(|_| anyhow::anyhow!("Gemini refused the voice connection. Check the API key"))?;
 
-    let status = shared.engine().state.status();
-    ws.send(Message::text(setup(&model, &status).to_string()))?;
+    ws.send(Message::text(setup(model, status).to_string()))?;
     loop {
         match ws.read().map_err(|_| anyhow::anyhow!("Gemini did not start the voice session"))? {
             Message::Close(c) => bail!("Gemini refused voice: {}", c.map(|c| c.reason.to_string()).unwrap_or_default()),
@@ -134,6 +135,13 @@ fn session(shared: &Shared) -> Result<()> {
             }
         }
     }
+    Ok((ws, handle))
+}
+
+fn session(shared: &Shared) -> Result<()> {
+    let model = shared.config().voice_model.clone();
+    let status = shared.engine().state.status();
+    let (mut ws, handle) = connect(&model, &status)?;
     // Short reads let one thread both listen and send.
     handle.set_read_timeout(Some(Duration::from_millis(15)))?;
 
@@ -143,7 +151,11 @@ fn session(shared: &Shared) -> Result<()> {
     shared.view().voice = "Listening".into();
     let mut heard = String::new();
     while shared.voice_on.load(SeqCst) {
-        for chunk in mic.try_iter() {
+        for mut chunk in mic.try_iter() {
+            if shared.muted.load(SeqCst) {
+                // Silence keeps the call open without sending what is said.
+                chunk.fill(0);
+            }
             let bytes: Vec<u8> = chunk.iter().flat_map(|s| s.to_le_bytes()).collect();
             push(&mut ws, json!({"realtimeInput": {"audio": {"data": STANDARD.encode(bytes), "mimeType": "audio/pcm;rate=16000"}}}))?;
         }
@@ -175,7 +187,8 @@ fn session(shared: &Shared) -> Result<()> {
         if let Some(t) = content["inputTranscription"]["text"].as_str() {
             heard.push_str(t);
             shared.view().heard = heard.trim().to_string();
-            if is_stop(&heard) && shared.engine().state.current().is_some() {
+            // "Ruko" must work even if the model is slow to call a tool.
+            if words::is_stop(&heard) && shared.engine().state.current().is_some() {
                 lock(&speaker).clear();
                 let _ = shared.say("pause");
                 heard.clear();
@@ -333,10 +346,12 @@ mod tests {
         assert!(!tools.contains("approve") && !tools.contains("click"));
     }
 
+    /// Only checks that Gemini accepts the settings. No microphone, no sound.
+    /// cargo test voice_settings -- --ignored
     #[test]
-    fn only_a_bare_stop_word_stops() {
-        assert!(is_stop(" Ruko! ") && is_stop("bas, bas") && is_stop("رکو"));
-        assert!(!is_stop("stop at the July invoice") && !is_stop("bus stop"));
+    #[ignore]
+    fn voice_settings_are_accepted() {
+        connect(&crate::live::config::Config::default().voice_model, "Nothing is running").unwrap();
     }
 
     #[test]

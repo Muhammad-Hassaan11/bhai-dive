@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use windows::{
     core::w,
     Win32::{
-        Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM},
+        Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::Gdi::*,
         System::LibraryLoader::GetModuleHandleW,
         UI::WindowsAndMessaging::*,
@@ -13,15 +13,19 @@ use windows::{
 
 const W: i32 = 380;
 const H: i32 = 64;
+/// Windows colors are blue, green, red.
+const RED: u32 = 0x002626DC;
 const CLEAR: COLORREF = COLORREF(0x00FF00FF);
 static SHARED: OnceLock<&'static Shared> = OnceLock::new();
 
 fn caption() -> Option<(String, COLORREF)> {
     let v = SHARED.get()?.view();
     let (text, color) = match v.phase {
-        Phase::Acting => (v.doing.clone(), 0x00F6823B),
-        Phase::Looking | Phase::Thinking => ("Thinking…".into(), 0x00F6823B),
-        Phase::Waiting if v.request.is_some() => ("Waiting for your OK".into(), 0x000B9EF5),
+        Phase::Acting => (v.doing.clone(), RED),
+        Phase::Looking | Phase::Thinking => ("Reading the screen".into(), RED),
+        Phase::Waiting if v.request.is_some() => ("Waiting for your OK".into(), RED),
+        Phase::Waiting if v.question.is_some() => ("Waiting for your answer".into(), RED),
+        Phase::Yielding | Phase::Paused => ("Paused. You have control".into(), RED),
         _ => return None,
     };
     Some((text, COLORREF(color)))
@@ -33,7 +37,7 @@ unsafe extern "system" fn procedure(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
             let p = super::input::cursor();
             let show = caption().is_some();
             if show {
-                let _ = SetWindowPos(h, Some(HWND_TOPMOST), p.x - 32, p.y - 32, W, H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                let _ = SetWindowPos(h, Some(HWND_TOPMOST), p.x - 32, p.y - 8, W, H, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 let _ = InvalidateRect(Some(h), None, false);
             } else {
                 let _ = ShowWindow(h, SW_HIDE);
@@ -66,31 +70,35 @@ unsafe fn draw(dc: HDC) {
     let _ = DeleteObject(clear.into());
     let Some((text, color)) = caption() else { return };
 
-    let ring = CreatePen(PS_SOLID, 4, color);
+    // A large red arrow whose tip sits exactly on the real pointer.
+    let ring = CreatePen(PS_SOLID, 3, COLORREF(0x00FFFFFF));
+    let fill = CreateSolidBrush(color);
     let old_pen = SelectObject(dc, ring.into());
-    let old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    let _ = Ellipse(dc, 12, 12, 52, 52);
+    let old_brush = SelectObject(dc, fill.into());
+    let arrow = [(0, 0), (0, 40), (10, 31), (17, 47), (25, 43), (18, 28), (31, 27)]
+        .map(|(x, y)| POINT { x: 32 + x, y: 8 + y });
+    let _ = Polygon(dc, &arrow);
 
     let font = CreateFontW(-15, 0, 0, 0, 600, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
     let old_font = SelectObject(dc, font.into());
     let mut line: Vec<u16> = text.encode_utf16().collect();
-    let mut size = RECT { left: 0, top: 0, right: W - 90, bottom: 24 };
+    let mut size = RECT { left: 0, top: 0, right: W - 102, bottom: 24 };
     DrawTextW(dc, &mut line.clone(), &mut size, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
-    let right = (72 + size.right + 12).min(W - 2);
-    let pill = CreateSolidBrush(COLORREF(0x002A1F1B));
-    let edge = CreatePen(PS_SOLID, 1, COLORREF(0x002A1F1B));
+    let right = (84 + size.right + 12).min(W - 2);
+    let pill = CreateSolidBrush(COLORREF(0x001C1C1C));
+    let edge = CreatePen(PS_SOLID, 1, COLORREF(0x001C1C1C));
     SelectObject(dc, pill.into());
     SelectObject(dc, edge.into());
-    let _ = RoundRect(dc, 60, 18, right, 46, 14, 14);
+    let _ = RoundRect(dc, 72, 18, right, 46, 14, 14);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, COLORREF(0x00FFFFFF));
-    let mut area = RECT { left: 72, top: 18, right: right - 10, bottom: 46 };
+    let mut area = RECT { left: 84, top: 18, right: right - 10, bottom: 46 };
     DrawTextW(dc, &mut line, &mut area, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
 
     SelectObject(dc, old_font);
     SelectObject(dc, old_brush);
     SelectObject(dc, old_pen);
-    for o in [HGDIOBJ::from(ring), font.into(), pill.into(), edge.into()] {
+    for o in [HGDIOBJ::from(ring), fill.into(), font.into(), pill.into(), edge.into()] {
         let _ = DeleteObject(o);
     }
 }

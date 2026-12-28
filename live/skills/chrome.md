@@ -1,0 +1,12 @@
+words: chrome, browser, website, web page, tab, tabs, bookmark, bookmarks
+- Address known: open_url. Not known: search on Google and open the maker's own site, not an advert. Read the address after it opens, because copies of known sites use names that look alike.
+- Tabs: ctrl+t new, ctrl+w close, ctrl+shift+t brings a closed one back, ctrl+tab next, ctrl+1 to ctrl+8 by place, ctrl+9 the last. Close only tabs you opened yourself.
+- Pages: alt+left back, alt+right forward, f5 reload, ctrl+l address bar, space or scroll to read on, ctrl+home to the top.
+- Size: ctrl+plus bigger, ctrl+minus smaller, ctrl+0 normal. ctrl+d saves a bookmark, ctrl+h shows the history, ctrl+j the downloads, ctrl+shift+n opens a private window.
+- A page that is still empty: wait 1500 once, look again, then f5 once. After that say what is wrong instead of trying on.
+- Things hidden behind a menu: look for three lines or three dots at the top of the page. Lists that grow: scroll down until nothing new comes or you have enough.
+- Boxes over the page: close them with their X or esc. Cookies: Reject all. Notifications, location, camera and microphone: Block, unless the goal needs it. Newsletter offers: close.
+- Several profiles: use the one the owner named. If none was named, use the one already open.
+- Sign in, password, code and "I am not a robot" are for the owner: ask, then go on after they say it is done. Never save a password in Chrome.
+- Do not add extensions or change Chrome's settings unless the goal says so.
+- Comparing sites: one tab each, and note the fact with its site before you change tabs.

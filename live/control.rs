@@ -33,6 +33,7 @@ pub struct Control {
     emergency: AtomicBool,
     running: AtomicBool,
     quiet_after: AtomicU64,
+    grace_until: AtomicU64,
     last_escape: AtomicU64,
     travel_since: AtomicU64,
     travel: AtomicI64,
@@ -73,6 +74,20 @@ impl Control {
     pub fn ready(&self) -> bool {
         !self.held() && !self.composing.load(SeqCst) && now() >= self.quiet_after.load(SeqCst)
     }
+    /// Why Bhai is not working, for the diary.
+    pub fn why(&self) -> &'static str {
+        if self.takeover.load(SeqCst) {
+            "the owner took over"
+        } else if self.held.load(SeqCst) {
+            "paused"
+        } else if self.composing.load(SeqCst) {
+            "the owner is writing"
+        } else if now() < self.quiet_after.load(SeqCst) {
+            "the owner moved the mouse"
+        } else {
+            "free"
+        }
+    }
     pub fn valid(&self, generation: u64) -> bool {
         self.generation() == generation && !self.held()
     }
@@ -98,6 +113,12 @@ impl Control {
         self.quiet_after.store(now() + YIELD_MS, SeqCst);
         self.generation.fetch_add(1, SeqCst);
     }
+    /// The hand that just pressed Allow is still on the mouse. For a moment its drift does not
+    /// count as stepping in. A click elsewhere, a key press or double Escape still does.
+    pub fn grace(&self) {
+        self.quiet_after.store(0, SeqCst);
+        self.grace_until.store(now() + 2500, SeqCst);
+    }
     pub fn take_over(&self) {
         self.takeover.store(true, SeqCst);
         self.revise();
@@ -116,6 +137,9 @@ impl Control {
 
     /// Ignores sensor jitter. Deliberate movement makes Bhai give way.
     pub fn moved(&self, x: i64, y: i64, at: u64) {
+        if at < self.grace_until.load(SeqCst) {
+            return;
+        }
         let dx = x - self.last_x.swap(x, SeqCst);
         let dy = y - self.last_y.swap(y, SeqCst);
         if at.saturating_sub(self.travel_since.load(SeqCst)) > 400 {
@@ -217,6 +241,22 @@ mod tests {
         c.hold(false);
         assert!(c.ready());
         assert!(!c.valid(plan), "resuming never revives an old plan");
+    }
+
+    #[test]
+    fn a_hand_leaving_the_allow_button_does_not_cancel_the_action() {
+        let c = Control::default();
+        c.yield_to_user();
+        assert!(!c.ready());
+        c.grace();
+        assert!(c.ready());
+        let plan = c.generation();
+        for i in 0..20 {
+            c.moved(i * 40, 0, now());
+        }
+        assert!(c.valid(plan));
+        c.emergency_stop();
+        assert!(!c.valid(plan), "stopping always works");
     }
 
     #[test]

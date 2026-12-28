@@ -4,11 +4,11 @@ Bhai keeps the current assignment, additional requirements and checked work toge
 
 ## Live mode
 
-Run `.\install.ps1` once. It builds Bhai and puts it on the Desktop and in the Start menu. Then double-click Bhai, type a goal and watch it work with your real mouse and keyboard. `bhai live "your goal"` does the same from a terminal.
+Run `.\install.ps1` once. It builds Bhai and puts it on the Desktop and in the Start menu. Then double-click Bhai, type a goal in the bar and watch it work with your real mouse and keyboard. `bhai live "your goal"` does the same from a terminal.
 
-1. Open Settings, choose a model and paste its key. Keys go to Windows Credential Manager, or set `GEMINI_API_KEY`, `XAI_API_KEY` or `GROQ_API_KEY`.
-2. Allow that company to receive screenshots. Local models need no permission because nothing leaves the computer.
-3. Type a goal and press Start.
+1. Press the three dots, choose a model and paste its key. Keys go to Windows Credential Manager, or set `GEMINI_API_KEY`, `XAI_API_KEY` or `GROQ_API_KEY`.
+2. Allow that company to receive the text and controls on your screen. Pictures are off unless you turn them on. Local models need no permission because nothing leaves the computer.
+3. Type a goal and press Enter or the red arrow. Drag the word Bhai to move the bar anywhere, or click it to make the bar small. The chat opens below the bar in the top half of the screen and above it in the bottom half. The chat is closed until you click the small arrow on the bar. Permission requests and questions always show. The tab on the bar says what Bhai is doing, and one icon shows the state: pause while it works, a green arrow while it is paused, a red square when nothing is running. Rest the mouse on any button to see its name. To end a goal, type `cancel` or use Stop this goal in Settings.
 
 | Model | Runs | Notes |
 |---|---|---|
@@ -20,17 +20,72 @@ Run `.\install.ps1` once. It builds Bhai and puts it on the Desktop and in the S
 
 | You do | Bhai does |
 |---|---|
-| Type while it works and press Steer | Adds the instruction to the same goal |
+| Type while it works and press the arrow | Adds the instruction to the same goal |
 | Move the mouse | Holds back, then looks again |
 | Click or type in another window | Stops until you steer or press Resume |
 | Press Esc twice, or say ruko | Stops at once |
-| Ask what a paragraph says | Writes the answer beside it. It closes when the screen changes |
+| Ask what a paragraph says | Writes the answer beside it. It stays until you press × or a new answer replaces it |
 | `save recipe weekly`, later `run recipe weekly` | Repeats a finished goal, using the old steps as guidance |
+
+### Key words
+
+They work typed or spoken, alone or with "bhai" and "please". Say `madad` to see them.
+
+| Say | Bhai does |
+|---|---|
+| `ruk jao`, `bas`, `stop` | Pauses |
+| `aage barho`, `continue` | Goes on |
+| `kahan tak pohancha` | Tells how far it is |
+| `cancel karo` | Ends the goal |
+| `naya goal: ...` | Drops the running goal and starts this one |
+| `pehle ye karo: ...`, `baad mein ye karo: ...` | Does it before or after the running goal |
+| `yaad rakho: ...` | Keeps a lasting rule |
+| `goals: one; two; three` | Does them one after the other |
+| `meri detail: phone 0300 ...` | Keeps it for filling forms. `bhool jao phone` removes it |
+| `phir se karo` | Repeats the last finished goal |
+| `wapas karo` | Undoes its last action, then goes on |
+| `kya kya kiya` | Lists the last five goals |
+| `goal save karo: sales`, `saved goal: sales` | Saves the finished goal and runs it again |
+
+The three dots also hold ready goals to start from, your saved goals and a switch for the sound.
+
+Inside a goal, `sirf` or `only` sets a limit, `mat karna` or `don't` a ban, `pehle ... phir` the order and `done jab: ...` the finish line.
+
+### Skills
+
+Fourteen come with Bhai: Chrome, Blender, Excel, graphs, PowerPoint, Word reports, document analysis, forms, web research, YouTube research, downloading pages, keyword research, writing and humanizing text. They are in [live/skills](live/skills/). Research happens in the open browser, where you can watch it.
+
+A skill tells Bhai how you want a kind of work done. Type `skill banao: bill: Excel kholo; shop ka naam A1 mein likho; total neeche`, or put a `.md` or `.txt` file in the skills folder (three dots, Skills folder):
+
+```text
+words: bill, invoice, raseed
+- Shop name in A1, date in A2
+- Items from row 4: name, quantity, price, total
+- Never save over an old bill
+```
+
+Bhai reads it when the goal, the step or the window has one of those words, at most four skills at a time and 4000 letters each. Your own come first, and one with the name of a built in skill replaces it. The text goes to the chosen model. A skill cannot switch off the Allow questions.
+
+### How it stays on the goal
+
+- Bhai turns the goal into a checklist and works on one step at a time. A step is ticked only when the words the model quotes are really on screen, and the goal cannot close while steps are open. In picture mode the quote cannot be checked this way.
+- [manual.md](live/manual.md) teaches the mouse, the keyboard and each app. The model gets only the pages for the window in front, so small models can follow it. Add a section there to teach a new app.
+- Type `yaad rakho files Desktop par save karo` to teach a lasting rule, and `bhool jao desktop` to remove it. Steps that worked are kept as a hint for similar goals. Both stay in `%LOCALAPPDATA%\Bhai\learned.json`, and go to your chosen model along with the goal.
+- A reply that names a missing control or an unknown key is sent back once with the reason, before anything moves.
+
+Test a model before relying on it. This touches nothing on the desktop: `BHAI_EXAM=haiku cargo test live_exam -- --ignored --nocapture`. Use `gemini`, `grok`, `groq` or `local` for the others.
 
 Code enforces these limits, whatever the model says ([gate.rs](live/gate.rs)).
 
-- Sending, submitting, deleting, buying, installing, command shells and money pages wait for Allow once. The approval covers that one action on that one target.
-- It never types into password fields, blacks them out in screenshots and hides card numbers in text it reads. A card number visible elsewhere in the picture is not hidden.
+- Sending, submitting, deleting, buying, installing, command shells and money pages wait for Allow. The approval covers that one action on that one target.
+- It never types into password fields, blacks them out in pictures and hides card numbers in text it reads. A card number visible elsewhere in the picture is not hidden.
+- If it keeps coming back to the same click, it stops and asks what to do instead.
+- A goal starts right away. Bhai asks only before steps such as sending, deleting, paying, installing or running commands.
+- In Paint and on drawing pages Bhai compares a few points of the canvas before and after each part, so a line that left no mark is not counted as done.
+- Bhai fills all text fields of a form in one go and reads each one back. It asks before it hands in a form. Your saved details stay in `learned.json` and go to the chosen model only when the work is about a form. Passwords, codes and card numbers are never saved.
+- In Excel Bhai can fill a whole column from one formula and make column, bar, line, area, pie, doughnut, scatter and histogram charts, with the mouse and keyboard. It asks Excel what is on the sheet instead of reading the cells one by one, and only reads this way. It never changes the sheet behind your back.
+- Files that Office rescued after a crash are never thrown away, not even with Allow.
+- In Blender Bhai types short lines into the console and checks which parts the scene then has.
 - Settings can block apps and sites, cap daily steps, require plan approval, switch the mouse or keyboard off and set pointer speed.
 - `%LOCALAPPDATA%\Bhai\actions.jsonl` records each action and its result. Typed text is recorded only as a character count.
 

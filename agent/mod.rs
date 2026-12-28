@@ -12,6 +12,15 @@ use serde::{Deserialize, Serialize};
 use std::{collections::VecDeque, path::Path};
 use store::Store;
 
+/// One thing to do and what will show on screen once it is done.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Step {
+    pub(crate) text: String,
+    pub(crate) proof: String,
+    /// Words that were on screen when it was finished.
+    pub(crate) done: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Goal {
     pub(crate) id: u64,
@@ -21,9 +30,30 @@ pub(crate) struct Goal {
     pub(crate) evidence: Vec<String>,
     pub(crate) paused: bool,
     pub(crate) report: Option<Report>,
+    #[serde(default)]
+    pub(crate) steps: Vec<Step>,
+    /// The revision the steps were made for. An added instruction makes them out of date.
+    #[serde(default)]
+    planned: u64,
 }
 
 impl Goal {
+    pub(crate) fn needs_steps(&self) -> bool {
+        self.steps.is_empty() || self.planned != self.revision
+    }
+    pub(crate) fn drop_plan(&mut self) {
+        self.planned = 0;
+    }
+    /// Takes a new plan. What is finished stays finished.
+    pub(crate) fn adopt(&mut self, new: Vec<Step>) {
+        self.steps.retain(|s| s.done.is_some());
+        self.steps.extend(new);
+        self.planned = self.revision;
+    }
+    pub(crate) fn open_steps(&self) -> Vec<(usize, &Step)> {
+        self.steps.iter().enumerate().filter(|(_, s)| s.done.is_none()).map(|(i, s)| (i + 1, s)).collect()
+    }
+
     pub(crate) fn status(&self) -> String {
         let mut s = format!(
             "#{} v{} | {} | {}",
@@ -37,6 +67,12 @@ impl Goal {
         }
         for e in &self.evidence {
             s += &format!("\n  Note: {e}")
+        }
+        for (i, step) in self.steps.iter().enumerate() {
+            s += &match &step.done {
+                Some(seen) => format!("\n  Step {} DONE: {} (seen: {seen})", i + 1, step.text),
+                None => format!("\n  Step {} OPEN: {} (done when: {})", i + 1, step.text, step.proof),
+            }
         }
         if let Some(r) = &self.report {
             s += &format!("\n  {}", r.status())
@@ -150,6 +186,8 @@ impl State {
             evidence: vec![],
             paused: false,
             report,
+            steps: vec![],
+            planned: 0,
         };
         self.next += 1;
         if mode == Start::Later && self.current().is_some() {

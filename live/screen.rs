@@ -1,7 +1,7 @@
 //! What Bhai can see: one window's identity, its accessible controls and a picture of its monitor.
 use anyhow::{ensure, Context, Result};
 use image::{codecs::jpeg::JpegEncoder, imageops, RgbImage};
-use std::ffi::c_void;
+use std::{collections::VecDeque, ffi::c_void, time::{Duration, Instant}};
 use windows::{
     core::{Interface, PWSTR},
     Win32::{
@@ -89,6 +89,30 @@ impl Frame {
         })
     }
 
+    /// The other way round, for telling a model where something is.
+    pub fn position_of(&self, p: POINT, per_mille: bool) -> (i32, i32) {
+        let (w, h) = if per_mille { (1000., 1000.) } else { (self.width as f64, self.height as f64) };
+        let m = &self.monitor;
+        let of = |v: i32, start: i32, end: i32, size: f64| (((v - start) as f64 / (end - start - 1).max(1) as f64) * size).round() as i32;
+        (of(p.x, m.left, m.right, w), of(p.y, m.top, m.bottom, h))
+    }
+
+    /// True when these words can be seen now. With a picture the text may be only in the picture.
+    pub fn shows(&self, words: &str) -> bool {
+        let known = [&self.window.title, &self.text].into_iter().chain(self.controls.iter().flat_map(|c| [&c.name, &c.value]));
+        words.trim().chars().count() >= 3 && (!self.jpeg.is_empty() || known.into_iter().any(|k| same_words(k, words)))
+    }
+
+    pub fn fingerprint(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (self.window.handle, &self.window.title, &self.text).hash(&mut h);
+        for c in &self.controls {
+            (&c.name, &c.value).hash(&mut h);
+        }
+        h.finish()
+    }
+
     /// True when nothing visible changed, which means the last action had no effect.
     pub fn looks_like(&self, other: &Frame) -> bool {
         let seen = |f: &Frame| -> Vec<(String, String)> {
@@ -98,6 +122,7 @@ impl Frame {
             && self.window.title == other.window.title
             && self.thumb.len() == other.thumb.len()
             && self.thumb.iter().zip(&other.thumb).all(|(a, b)| a.abs_diff(*b) < 6)
+            && self.text == other.text
             && seen(self) == seen(other)
     }
 
@@ -186,14 +211,206 @@ pub fn target() -> Window {
     }
 }
 
+/// The windows an owner could switch to, front ones first.
+pub fn windows_open() -> Vec<Window> {
+    let mut all = vec![];
+    unsafe {
+        let mut next = GetTopWindow(None);
+        while let Ok(h) = next {
+            let tool = GetWindowLongW(h, GWL_EXSTYLE) as u32 & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0);
+            if IsWindowVisible(h).as_bool() && pid(h) != GetCurrentProcessId() && tool == 0 && GetWindowTextLengthW(h) > 0 && !cloaked(h) {
+                all.push(describe(h));
+            }
+            next = GetWindow(h, GW_HWNDNEXT);
+        }
+    }
+    all
+}
+
+/// Brings a window to the front. Windows allows it only right after a key, so the caller has
+/// to press one first.
+/// True when something of another program, such as the taskbar, lies over this window there.
+pub fn covered_by_other(window: &Window, p: POINT) -> bool {
+    unsafe {
+        let there = GetAncestor(WindowFromPoint(p), GA_ROOT);
+        if there.is_invalid() || there.0 as isize == window.handle {
+            return false;
+        }
+        let owner = pid(there);
+        owner != pid(hwnd(window.handle)) && owner != GetCurrentProcessId()
+    }
+}
+
+/// Where this window can be clicked. The taskbar lies over the rest, unless it fills the screen.
+fn reachable(window: &Window, monitor: &RECT) -> RECT {
+    let r = window.rect;
+    if r.left <= monitor.left && r.top <= monitor.top && r.right >= monitor.right && r.bottom >= monitor.bottom {
+        return *monitor;
+    }
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let known = unsafe { GetMonitorInfoW(MonitorFromWindow(hwnd(window.handle), MONITOR_DEFAULTTOPRIMARY), &mut info).as_bool() };
+    // The taskbar itself lies outside the work area.
+    let work = info.rcWork;
+    if known && r.top < work.bottom && r.bottom > work.top && r.left < work.right && r.right > work.left { work } else { *monitor }
+}
+
+pub fn to_front(window: &Window) {
+    unsafe {
+        if IsIconic(hwnd(window.handle)).as_bool() {
+            let _ = ShowWindow(hwnd(window.handle), SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(hwnd(window.handle));
+    }
+}
+
+
 /// Bring the planned window back after the user clicked Bhai's panel.
 pub fn refocus(window: &Window) {
     unsafe {
         if pid(GetForegroundWindow()) == GetCurrentProcessId() {
             let _ = SetForegroundWindow(hwnd(window.handle));
-            std::thread::sleep(std::time::Duration::from_millis(120));
+            std::thread::sleep(Duration::from_millis(120));
         }
     }
+}
+
+/// Moves a Bhai window out of the way while Bhai clicks what is underneath it.
+pub struct Aside(Option<(HWND, RECT)>);
+
+impl Aside {
+    pub fn from(p: Option<POINT>) -> Self {
+        let Some(p) = p else { return Self(None) };
+        unsafe {
+            let h = GetAncestor(WindowFromPoint(p), GA_ROOT);
+            if h.is_invalid() || pid(h) != GetCurrentProcessId() {
+                return Self(None);
+            }
+            Self::shift(h)
+        }
+    }
+
+    fn shift(h: HWND) -> Self {
+        unsafe {
+            let mut r = RECT::default();
+            let _ = GetWindowRect(h, &mut r);
+            let _ = SetWindowPos(h, None, -32000, r.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            std::thread::sleep(Duration::from_millis(40));
+            Self(Some((h, r)))
+        }
+    }
+}
+
+impl Drop for Aside {
+    fn drop(&mut self) {
+        if let Some((h, r)) = self.0 {
+            let _ = unsafe { SetWindowPos(h, None, r.left, r.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        }
+    }
+}
+
+/// The middle of a picture in a list. Its heading can have the same name and lies above it.
+fn below_heading(hits: &[POINT]) -> Option<POINT> {
+    let top = hits.first()?.y;
+    let mut low: Vec<POINT> = hits.iter().filter(|p| p.y > top + 20).copied().collect();
+    if low.is_empty() {
+        low = hits.to_vec();
+    }
+    // The box can be as wide as the list, with the picture at its left.
+    let left = low.iter().map(|p| p.x).min()?;
+    Some(POINT { x: left + 18, y: low[low.len() / 2].y })
+}
+
+/// True while one of Bhai's own windows covers part of this area.
+pub fn covered(area: RECT) -> bool {
+    ["Bhai", "Bhai answer"].iter().any(|title| unsafe {
+        let Ok(h) = FindWindowW(None, &windows::core::HSTRING::from(*title)) else { return false };
+        let mut r = RECT::default();
+        let _ = GetWindowRect(h, &mut r);
+        pid(h) == GetCurrentProcessId() && r.left < area.right && r.right > area.left && r.top < area.bottom && r.bottom > area.top
+    })
+}
+
+/// The last resort when there is no free place for the bar.
+pub fn hide_over(area: RECT) -> Option<Aside> {
+    if !covered(area) {
+        return None;
+    }
+    let h = unsafe { FindWindowW(None, windows::core::w!("Bhai")) }.ok().filter(|h| pid(*h) == unsafe { GetCurrentProcessId() })?;
+    Some(Aside::shift(h))
+}
+
+/// The colors of one part of the screen, held in memory just long enough to see what changed.
+/// It is never saved and never sent anywhere.
+pub struct Patch {
+    pub area: RECT,
+    colors: Vec<u32>,
+}
+
+impl Patch {
+    pub fn of(area: RECT) -> Self {
+        let (w, h) = ((area.right - area.left).max(1), (area.bottom - area.top).max(1));
+        let mut colors = vec![0u32; (w * h) as usize];
+        unsafe {
+            let screen = GetDC(None);
+            let memory = CreateCompatibleDC(Some(screen));
+            let bitmap = CreateCompatibleBitmap(screen, w, h);
+            let old = SelectObject(memory, bitmap.into());
+            let _ = BitBlt(memory, 0, 0, w, h, Some(screen), area.left, area.top, SRCCOPY | CAPTUREBLT);
+            SelectObject(memory, old);
+            let mut info = BITMAPINFO::default();
+            info.bmiHeader.biSize = size_of_val(&info.bmiHeader) as u32;
+            info.bmiHeader.biWidth = w;
+            info.bmiHeader.biHeight = -h;
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            GetDIBits(memory, bitmap, 0, h as u32, Some(colors.as_mut_ptr() as *mut c_void), &mut info, DIB_RGB_COLORS);
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(memory);
+            ReleaseDC(None, screen);
+        }
+        Patch { area: RECT { right: area.left + w, bottom: area.top + h, ..area }, colors }
+    }
+
+    /// The box around what is new. A row or column counts only with many new points in it, so
+    /// small handles and a blinking caret do not stretch the box.
+    pub fn new_box(&self, before: &Patch) -> Option<RECT> {
+        const MANY: usize = 40;
+        let w = (self.area.right - self.area.left) as usize;
+        let (mut columns, mut rows) = (vec![0usize; w], vec![0usize; self.colors.len() / w]);
+        for (i, (a, b)) in self.colors.iter().zip(&before.colors).enumerate() {
+            if a != b {
+                columns[i % w] += 1;
+                rows[i / w] += 1;
+            }
+        }
+        let ends = |c: &[usize]| Some((c.iter().position(|n| *n >= MANY)? as i32, c.iter().rposition(|n| *n >= MANY)? as i32 + 1));
+        let ((l, r), (t, b)) = (ends(&columns)?, ends(&rows)?);
+        Some(RECT { left: self.area.left + l, top: self.area.top + t, right: self.area.left + r, bottom: self.area.top + b })
+    }
+}
+
+/// The colors in a few small spots.
+pub fn spots(at: &[POINT]) -> Vec<Vec<u32>> {
+    let Some(first) = at.first() else { return vec![] };
+    let mut r = RECT { left: first.x, top: first.y, right: first.x, bottom: first.y };
+    for p in at {
+        r = RECT { left: r.left.min(p.x), top: r.top.min(p.y), right: r.right.max(p.x), bottom: r.bottom.max(p.y) };
+    }
+    let patch = Patch::of(RECT { left: r.left - 3, top: r.top - 3, right: r.right + 4, bottom: r.bottom + 4 });
+    let w = patch.area.right - patch.area.left;
+    let color = |x: i32, y: i32| patch.colors[((y - patch.area.top) * w + x - patch.area.left) as usize];
+    at.iter().map(|p| (-3..=3).flat_map(|dx| (-3..=3).map(move |dy| (dx, dy))).map(|(dx, dy)| color(p.x + dx, p.y + dy)).collect()).collect()
+}
+
+/// Changes each time anything is copied.
+pub fn clipboard_count() -> u32 {
+    unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() }
+}
+
+pub fn picture_on_clipboard() -> bool {
+    use windows::Win32::System::DataExchange::IsClipboardFormatAvailable;
+    // Bitmap and device independent bitmap.
+    unsafe { IsClipboardFormatAvailable(2).is_ok() || IsClipboardFormatAvailable(8).is_ok() }
 }
 
 /// Same window, same place, and really in front.
@@ -204,6 +421,43 @@ pub fn still_current(window: &Window) -> bool {
         let _ = GetWindowRect(hwnd(window.handle), &mut rect);
         front.0 as isize == window.handle && rect == window.rect
     }
+}
+
+/// Longest time spent reading one window.
+const READ_TIME: Duration = Duration::from_millis(2500);
+const MAX_ELEMENTS: usize = 4000;
+
+/// True for a row or a few rows of a table: at least three long numbers, and every word and number
+/// of the quote is there. On a page each cell is a line of its own, so they never stand in a row.
+fn same_numbers(all: &str, quote: &str) -> bool {
+    let words = |s: &str| -> Vec<String> {
+        s.replace(',', "").to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect()
+    };
+    let there: std::collections::HashSet<String> = words(all).into_iter().collect();
+    let quote = words(quote);
+    let numbers = quote.iter().filter(|w| w.len() >= 4 && w.chars().all(|c| c.is_ascii_digit())).count();
+    numbers >= 3 && quote.iter().all(|w| there.contains(w))
+}
+
+/// True when most pieces of a longer quote are there. Models join what they read with commas.
+pub fn mostly_there(all: &str, quote: &str) -> bool {
+    if same_numbers(all, quote) {
+        return true;
+    }
+    let pieces: Vec<&str> = quote
+        .split(|c: char| ",;:()[]–—•|/\n".contains(c))
+        .map(str::trim)
+        .filter(|p| p.chars().count() >= 4)
+        .collect();
+    let found = pieces.iter().filter(|p| same_words(all, p)).count();
+    found >= 3 && found * 5 >= pieces.len() * 3
+}
+
+/// True when `all` contains `part`, whatever the spacing, case and line breaks.
+pub fn same_words(all: &str, part: &str) -> bool {
+    let flat = |s: &str| s.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    let part = flat(part);
+    part.chars().count() >= 3 && flat(all).contains(&part)
 }
 
 /// Hides payment card numbers in text: 13 to 19 digits that pass the card checksum.
@@ -258,26 +512,10 @@ fn string(v: &VARIANT) -> String {
     }
 }
 
-/// A cheap fingerprint of the screen, used to notice that it changed.
-pub struct Glance {
-    handle: isize,
-    title: String,
-    thumb: Vec<u8>,
-}
-
-pub fn glance() -> Result<Glance> {
-    let w = target();
-    let picture = capture(&monitor(&w)?)?;
-    let thumb = imageops::grayscale(&imageops::thumbnail(&picture, 96, 54)).into_raw();
-    Ok(Glance { handle: w.handle, title: w.title, thumb })
-}
-
-impl Glance {
-    /// A blinking caret or a clock is not a change. A scroll, a new page or another window is.
-    pub fn changed(&self, now: &Glance) -> bool {
-        let moved = self.thumb.iter().zip(&now.thumb).filter(|(a, b)| a.abs_diff(**b) > 14).count();
-        self.handle != now.handle || self.title != now.title || moved * 25 > self.thumb.len()
-    }
+fn class(handle: isize) -> String {
+    let mut name = [0u16; 64];
+    let n = unsafe { GetClassNameW(hwnd(handle), &mut name) }.max(0) as usize;
+    String::from_utf16_lossy(&name[..n])
 }
 
 fn kind(id: UIA_CONTROLTYPE_ID) -> Option<&'static str> {
@@ -325,24 +563,39 @@ impl Eyes {
                 UIA_IsPasswordPropertyId,
                 UIA_HasKeyboardFocusPropertyId,
                 UIA_ValueValuePropertyId,
+                UIA_IsEnabledPropertyId,
+                UIA_ToggleToggleStatePropertyId,
+                UIA_SelectionItemIsSelectedPropertyId,
+                UIA_IsControlElementPropertyId,
+                UIA_IsOffscreenPropertyId,
             ] {
                 request.AddProperty(p)?;
             }
-            let mut condition =
-                automation.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &false.into())?;
-            for p in [UIA_IsEnabledPropertyId, UIA_IsControlElementPropertyId] {
-                let next = automation.CreatePropertyCondition(p, &true.into())?;
-                condition = automation.CreateAndCondition(&condition, &next)?;
-            }
+            // Chrome marks the main box of a scrolled page as off screen while its text is in view,
+            // so that mark is only used for single items and never to skip a branch.
+            let condition = automation.CreateTrueCondition()?;
             Ok(Self { automation, request, condition })
         }
     }
 
-    pub fn look(&self) -> Result<Frame> {
+    /// With `pictures` off nothing is captured. Only live text and controls are read.
+    pub fn look(&self, pictures: bool) -> Result<Frame> {
         let window = target();
         let monitor = monitor(&window)?;
         // Some apps expose no accessibility tree. The picture still works.
         let (controls, text) = self.controls(&window, &monitor).unwrap_or_default();
+        if !pictures {
+            return Ok(Frame {
+                window,
+                monitor,
+                width: (monitor.right - monitor.left) as u32,
+                height: (monitor.bottom - monitor.top) as u32,
+                jpeg: vec![],
+                controls,
+                text,
+                thumb: vec![],
+            });
+        }
         let picture = capture(&monitor)?;
         let scale = (MAX_WIDTH as f32 / picture.width() as f32).min(1.);
         let (width, height) = (
@@ -369,16 +622,90 @@ impl Eyes {
         Ok(Frame { window, monitor, width, height, jpeg, controls, text, thumb })
     }
 
+    /// The part of a document that is on screen, as Word, Notepad and browsers report it.
+    unsafe fn passage(e: &IUIAutomationElement) -> Option<String> {
+        let pattern: IUIAutomationTextPattern = e.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
+        let ranges = pattern.GetVisibleRanges().ok()?;
+        let mut all = String::new();
+        for i in 0..ranges.Length().ok()?.min(200) {
+            let raw = ranges.GetElement(i).ok()?.GetText(MAX_TEXT as i32).ok()?;
+            for line in String::from_utf16_lossy(&raw).split(['\r', '\n', '\u{b}']) {
+                let line = clean(line, 2000);
+                if !line.is_empty() {
+                    all += &line;
+                    all.push('\n');
+                }
+            }
+            if all.len() > MAX_TEXT {
+                break;
+            }
+        }
+        (!all.is_empty()).then_some(all)
+    }
+
+    /// Every visible element, in reading order. It asks for one branch at a time and gives up at
+    /// `until`, because one request for a whole large window can freeze the app being read.
+    unsafe fn visible(&self, root: IUIAutomationElement, on: RECT, grids: bool, until: Instant) -> Vec<IUIAutomationElement> {
+        // Outer branches first, so toolbars are found even when time runs out.
+        let mut found: Vec<(Vec<u32>, IUIAutomationElement)> = vec![];
+        let mut next = VecDeque::from([(vec![], root)]);
+        while let Some((path, parent)) = next.pop_front() {
+            if Instant::now() > until || found.len() > MAX_ELEMENTS {
+                break;
+            }
+            let Ok(all) = parent.FindAllBuildCache(TreeScope_Children, &self.condition, &self.request) else { continue };
+            for i in 0..all.Length().unwrap_or(0) {
+                let Ok(e) = all.GetElement(i) else { continue };
+                let mut path = path.clone();
+                path.push(i as u32);
+                if !e.CachedIsOffscreen().is_ok_and(|b| b.as_bool()) {
+                    found.push((path.clone(), e.clone()));
+                }
+                // A long page has thousands of pieces that are scrolled away. Going into them
+                // used up all the time before the ones on screen were reached. Some boxes have
+                // no size of their own but hold things that do.
+                let r = e.CachedBoundingRectangle().unwrap_or_default();
+                // The one box around a whole web page is as tall as the window, not the page. Once
+                // scrolled it lies outside, with everything in view still inside it.
+                let only = all.Length().unwrap_or(0) == 1;
+                let sized = r.right > r.left && r.bottom > r.top;
+                // Never go into a grid of cells. Thousands of them froze Excel.
+                if grids && e.CachedControlType().is_ok_and(|t| t == UIA_TableControlTypeId || t == UIA_DataGridControlTypeId) {
+                    continue;
+                }
+                if only || !sized || (r.right > on.left && r.left < on.right && r.bottom > on.top && r.top < on.bottom) {
+                    next.push_back((path, e));
+                }
+            }
+        }
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        found.into_iter().map(|f| f.1).collect()
+    }
+
     fn controls(&self, window: &Window, monitor: &RECT) -> Result<(Vec<Control>, String)> {
+        let until = Instant::now() + READ_TIME;
         let mut found = vec![];
         let mut text = String::new();
+        let mut passages = 0;
         unsafe {
+            if IsHungAppWindow(hwnd(window.handle)).as_bool() {
+                return Ok((found, text));
+            }
+            // Chrome and apps built on it freeze for seconds when a long page is asked for its
+            // visible text in one go. Their text is in the single items anyway.
+            let web = class(window.handle).starts_with("Chrome_");
+            let reach = reachable(window, monitor);
+            if window.process.eq_ignore_ascii_case("excel") {
+                text = super::sheet::read(window.handle).map(|s| s.describe().chars().take(MAX_TEXT - 500).collect()).unwrap_or_default();
+            }
             let root = self.automation.ElementFromHandle(hwnd(window.handle))?;
-            let all = root.FindAllBuildCache(TreeScope_Descendants, &self.condition, &self.request)?;
-            for i in 0..all.Length()? {
-                let Ok(e) = all.GetElement(i) else { continue };
+            for e in self.visible(root, window.rect, window.process.eq_ignore_ascii_case("excel"), until) {
+                if !e.CachedIsEnabled().is_ok_and(|b| b.as_bool()) || !e.CachedIsControlElement().is_ok_and(|b| b.as_bool()) {
+                    continue;
+                }
                 let Ok(id) = e.CachedControlType() else { continue };
-                if id == UIA_TextControlTypeId && text.len() < MAX_TEXT {
+                // On a page the words of a link are only in the link.
+                if (id == UIA_TextControlTypeId || web && id == UIA_HyperlinkControlTypeId) && text.len() < MAX_TEXT {
                     let r = e.CachedBoundingRectangle().unwrap_or_default();
                     let line = clean(&String::from_utf16_lossy(&e.CachedName().unwrap_or_default()), 1200);
                     if r.right > r.left && r.bottom > monitor.top && r.top < monitor.bottom && !line.is_empty() {
@@ -386,11 +713,28 @@ impl Eyes {
                         text.push('\n');
                     }
                 }
-                let Some(kind) = kind(id) else { continue };
+                let drawing = matches!(id.0, 50025 | 50026 | 50033 | 50006)
+                    && String::from_utf16_lossy(&e.CachedName().unwrap_or_default()).to_lowercase().contains("canvas");
+                let Some(kind) = kind(id).or(drawing.then_some("canvas")) else { continue };
                 let rect = e.CachedBoundingRectangle().unwrap_or_default();
                 let secret = e.CachedIsPassword().is_ok_and(|b| b.as_bool());
+                if kind == "document" && !web && !secret && passages < 2 && Instant::now() < until {
+                    if let Some(p) = Self::passage(&e) {
+                        passages += 1;
+                        text.insert_str(0, &p);
+                    }
+                }
                 let name = clean(&String::from_utf16_lossy(&e.CachedName().unwrap_or_default()), 90);
-                let value = if secret || !matches!(kind, "field" | "dropdown" | "document" | "slider") {
+                let value = if kind == "checkbox" {
+                    match e.GetCachedPropertyValue(UIA_ToggleToggleStatePropertyId).ok().and_then(|v| i32::try_from(&v).ok()) {
+                        Some(1) => "ticked".into(),
+                        Some(0) => "not ticked".into(),
+                        _ => String::new(),
+                    }
+                } else if kind == "radio" {
+                    let on = e.GetCachedPropertyValue(UIA_SelectionItemIsSelectedPropertyId).ok().and_then(|v| bool::try_from(&v).ok());
+                    on.map_or("", |on| if on { "chosen" } else { "not chosen" }).into()
+                } else if secret || !matches!(kind, "field" | "dropdown" | "document" | "slider") {
                     String::new()
                 } else {
                     e.GetCachedPropertyValue(UIA_ValueValuePropertyId)
@@ -405,8 +749,8 @@ impl Eyes {
                 let p = c.center();
                 let visible = rect.right - rect.left > 2
                     && rect.bottom - rect.top > 2
-                    && p.x >= monitor.left && p.x < monitor.right
-                    && p.y >= monitor.top && p.y < monitor.bottom;
+                    && p.x >= reach.left && p.x < reach.right
+                    && p.y >= reach.top && p.y < reach.bottom;
                 let useful = !c.name.is_empty() || matches!(kind, "field" | "document" | "dropdown");
                 if visible && useful && found.len() < MAX_CONTROLS {
                     found.push(c);
@@ -414,6 +758,34 @@ impl Eyes {
             }
         }
         Ok((found, text))
+    }
+
+    /// Finds something by name in the lists an Office window has open. They are windows of their
+    /// own and do not list their content, but each point tells what is under it.
+    pub fn in_popup(&self, owner: isize, wanted: &str, seen: &mut Vec<String>) -> Option<POINT> {
+        const STEP: usize = 18;
+        let mut next = unsafe { GetTopWindow(None) };
+        while let Ok(h) = next {
+            if unsafe { IsWindowVisible(h).as_bool() } && pid(h) == pid(hwnd(owner)) && class(h.0 as isize).starts_with("Net UI Tool") {
+                let r = describe(h).rect;
+                let mut hits = vec![];
+                for y in (r.top + 12..r.bottom).step_by(STEP) {
+                    for x in (r.left + 14..r.right).step_by(STEP) {
+                        let Some(name) = self.at(POINT { x, y }).0.into_iter().next() else { continue };
+                        if name.eq_ignore_ascii_case(wanted) {
+                            hits.push(POINT { x, y });
+                        } else if !seen.contains(&name) {
+                            seen.push(name);
+                        }
+                    }
+                }
+                if let Some(p) = below_heading(&hits) {
+                    return Some(p);
+                }
+            }
+            next = unsafe { GetWindow(h, GW_HWNDNEXT) };
+        }
+        None
     }
 
     /// Accessible names at a point, nearest first, and whether it is a password field.
@@ -425,6 +797,11 @@ impl Eyes {
                 .map(|e| self.lineage(e))
                 .unwrap_or_default()
         }
+    }
+
+    /// What the focused field holds now.
+    pub fn focused_value(&self) -> String {
+        unsafe { self.automation.GetFocusedElement().and_then(|e| e.GetCurrentPropertyValue(UIA_ValueValuePropertyId)) }.map(|v| string(&v)).unwrap_or_default()
     }
 
     pub fn focused(&self) -> (Vec<String>, bool) {
@@ -508,18 +885,55 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_new_picture_is_measured_without_its_small_handles() {
+        let area = RECT { left: 100, top: 50, right: 400, bottom: 250 };
+        let mut now = vec![0u32; 300 * 200];
+        for y in 60..160 {
+            for x in 50..250 {
+                now[y * 300 + x] = 7;
+            }
+        }
+        // A handle above it.
+        for y in 40..46 {
+            for x in 147..153 {
+                now[y * 300 + x] = 7;
+            }
+        }
+        let before = Patch { area, colors: vec![0; 300 * 200] };
+        let r = Patch { area, colors: now }.new_box(&before).unwrap();
+        assert_eq!((r.left, r.top, r.right, r.bottom), (150, 110, 350, 210));
+        assert!(Patch { area, colors: vec![0; 300 * 200] }.new_box(&before).is_none());
+    }
+
+    #[test]
     fn card_numbers_are_hidden_and_other_numbers_are_not() {
         assert_eq!(clean("Card 4111 1111 1111 1111 ok", 90), "Card •••• •••• •••• •••• ok");
         assert_eq!(clean("Call 0300-1234567, total 8,580", 90), "Call 0300-1234567, total 8,580");
     }
 
+    /// Reads one open window without touching it: BHAI_READ=<window handle>
+    /// cargo test live_reading -- --ignored --nocapture
     #[test]
-    fn a_caret_is_not_a_screen_change_but_a_scroll_is() {
-        let g = |thumb: Vec<u8>| Glance { handle: 1, title: "a".into(), thumb };
-        let mut caret = vec![0; 5184];
-        caret[7] = 255;
-        assert!(!g(vec![0; 5184]).changed(&g(caret)));
-        assert!(g(vec![0; 5184]).changed(&g([vec![90; 600], vec![0; 4584]].concat())));
+    #[ignore]
+    fn live_reading_stays_within_its_time() {
+        let handle: isize = std::env::var("BHAI_READ").unwrap().parse().unwrap();
+        let window = describe(hwnd(handle));
+        let eyes = Eyes::open().unwrap();
+        let began = Instant::now();
+        let (controls, text) = eyes.controls(&window, &monitor(&window).unwrap()).unwrap();
+        println!("{}: {:.2?}, {} controls, {} letters", window.process, began.elapsed(), controls.len(), text.len());
+        println!("{}", text.chars().take(1500).collect::<String>());
+        println!("{:?}", controls.iter().take(25).map(|c| c.name.chars().take(30).collect::<String>()).collect::<Vec<_>>());
+        assert!(began.elapsed() < READ_TIME * 2);
+    }
+
+    #[test]
+    fn a_heading_with_the_same_name_is_not_clicked() {
+        let p = |x, y| POINT { x, y };
+        let with_heading = [p(10, 0), p(28, 0), p(46, 0), p(10, 36), p(28, 36), p(10, 54), p(28, 54)];
+        assert!(below_heading(&with_heading).unwrap().y >= 36);
+        assert_eq!(below_heading(&[p(5, 5)]), Some(p(23, 5)));
+        assert_eq!(below_heading(&[]), None);
     }
 
     #[test]

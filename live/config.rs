@@ -113,6 +113,10 @@ pub struct Config {
     pub pace: Pace,
     pub mouse: bool,
     pub keyboard: bool,
+    /// Off by default. Bhai then reads live text and controls and never captures the screen.
+    pub pictures: bool,
+    /// No sound when a goal is finished or Bhai needs the owner.
+    pub quiet: bool,
 }
 
 impl Default for Config {
@@ -128,6 +132,8 @@ impl Default for Config {
             pace: Pace::Auto,
             mouse: true,
             keyboard: true,
+            pictures: false,
+            quiet: false,
         }
     }
 }
@@ -176,6 +182,19 @@ pub struct Recipe {
     pub goal: String,
     pub steps: Vec<String>,
 }
+
+/// The recipe every finished goal is kept under, for "phir se karo".
+pub const LAST: &str = "last";
+
+/// Goals to start from. A click puts one in the box, so the owner can change it before Enter.
+pub const READY: &[(&str, &str)] = &[
+    ("Sales sheet", "Excel mein dummy sales ki sheet banao: 30 rows, sirf date, product, quantity, price aur total. Phir products ka column chart. Save mat karna. Done jab: 30 rows aur 1 chart ho"),
+    ("Letter", "Word mein ek chhota sa letter likho: [kis ke naam], [kis baare mein]. Save ya send mat karna. Done jab: poora letter screen par ho"),
+    ("Fill a form", "Chrome mein jo form samne khula hai use meri details se bharo. Jo maloom na ho mujh se poocho. Submit mat karna. Done jab: sab zaroori khane bhare hon"),
+    ("Compare prices", "Chrome mein [product] ki price 3 alag websites par dekho. Kuch khareedna mat. Done jab: teeno prices website ke naam ke saath answer card mein hon"),
+    ("Explain a page", "Jo page samne khula hai use parh kar asaan lafzon mein samjhao. Kuch click ya type mat karna. Done jab: answer card screen par ho"),
+    ("YouTube research", "YouTube par [topic] ki 3 videos dekho aur captions se khaas baatein nikalo. Done jab: teeno ka khulasa answer card mein ho"),
+];
 
 pub fn recipes(dir: &Path) -> Result<Vec<Recipe>> {
     let path = dir.join("recipes.json");

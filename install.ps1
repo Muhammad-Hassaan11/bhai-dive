@@ -17,7 +17,7 @@ foreach ($folder in [Environment]::GetFolderPath('Desktop'), [Environment]::GetF
     $link.TargetPath = "$app\bhai.exe"
     $link.IconLocation = "$app\bhai.ico"
     $link.WorkingDirectory = $app
-    $link.WindowStyle = 7
+    $link.WindowStyle = 1
     $link.Description = 'Bhai desktop assistant'
     $link.Save()
 }
