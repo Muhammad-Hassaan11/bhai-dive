@@ -7,3 +7,11 @@ words: keyword, keywords, seo, hashtags, hashtag
 - What they want: learn (how, what), compare (best, vs), buy (price, buy), or one certain site.
 - Never invent search volumes. Exact ones need a tool such as Google Keyword Planner. Use it only when the owner is signed in.
 - Result: one main keyword, 5 to 10 related longer ones, the questions people ask, and a title for each. Put it in Excel if the owner wants to keep it.
+- Table for Excel: Keyword, Wants, Where found, Competition (easy, medium, hard), Page or video idea, Priority.
+- Longer ones that are easier: product + city, product + "for" + who, product + price + year, problem + "how to fix", this vs that, product + near me. In Pakistan also search in Roman Urdu, such as "mobile ki price".
+- Judge competition on the first page: do titles hold the exact words, are the pages new, are small sites among them, do forums or videos rank.
+- Priority: fits what the owner sells first, then wish to buy, then easy competition.
+- One main keyword for each page. Use it in the title, the first 100 words, one heading, the address and the picture description, and write naturally around it. Repeating it again and again harms.
+- Page title about 55 letters, description about 150, both with a reason to click.
+- YouTube: main words at the start of the title, the first two lines of the description, spoken early in the video. Hashtags: 3 to 5 that fit exactly.
+- Say clearly that competition here is a judgement from the first page, not a measured number.

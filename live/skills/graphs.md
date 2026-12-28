@@ -5,3 +5,8 @@ words: graph, graphs, chart, charts, dashboard, plot
 - Use the chart action, one for each question. A chart is about 8 columns wide and 16 rows tall, so put them at least 9 columns or 16 rows apart and clear of the data.
 - The heading over the numbers becomes the title, so write it as what the chart shows, such as "Sales by month".
 - "Charts on this sheet" in Readable text proves them. Afterwards tell the owner in one or two sentences what the charts show, only from the numbers in the table.
+- From question to chart: "Which product sells most" = column, sorted from large to small with =SORTBY(A2:B9,B2:B9,-1). "Is it growing" = line by month. "Where does the money go" = doughnut by category, small ones joined as Other. "Does a discount bring sales" = scatter.
+- A dashboard on one sheet: four to six numbers in a row at the top with a label over each (total, average, best, worst, change from last month), below them 2 to 4 charts, each for another question.
+- More than 7 columns or 5 lines are hard to read. Show the largest and join the rest.
+- What to say about a chart: the largest and by how much, the direction, the odd one out, and one thing to do. Example: "Tea makes 42% of sales, twice as much as the next product. Keep more of it in stock."
+- Two things that move together do not prove that one causes the other. Say so.

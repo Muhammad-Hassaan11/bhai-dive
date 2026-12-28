@@ -1,0 +1,16 @@
+words: competitor, competitors, competition, competitor research, muqabla, rivals, market research
+- Know first: what the owner sells, where (city or online), and which competitors they mean. If the goal does not say what they sell, ask once. If no names are given, find 3 to 5 yourself.
+- Finding them: search the product with the city, look at Google Maps results, at Daraz or the usual marketplace, and at "product vs" suggestions. Take those that serve the same customers, not only the biggest. Put the list in note.
+- For each one, open its own site or page and note, with the address and today's date: what it offers, the price of the same or nearest product, delivery and return terms, offers running now, how to order, what it promises in its first line.
+- Compare like with like: same size, brand, quantity and currency. Say if delivery or tax is included. A price you cannot see is "not shown", never a guess.
+- Reviews: note the rating and the number of reviews, then read about ten, the newest and the lowest too. Note what several people praise or complain about, not one single voice.
+- Social pages: how often they post and which posts get the most answers. Followers alone say little.
+- Use only what anyone can see. Do not sign in, order, fill in their forms, write to them or pretend to be a customer.
+- Mark what is a fact from a page, what is the competitor's own claim, and what is your conclusion. Never invent sales, profit or visitor numbers.
+- Table, in Excel if the owner wants to keep it: name, link, product, price, delivery, offer, rating, strong point, weak point, date.
+- End with show, in the owner's language: who is cheapest, who is best rated, what customers miss everywhere, and three things the owner could do, each with the fact it rests on.
+- A score for each, 1 to 5, only from what you saw: price, choice, delivery, reviews, ease of ordering. Write the reason beside every score.
+- Gaps to look for: a complaint that comes back at all of them, a size or price range nobody has, slow delivery, no cash on delivery, no answer to reviews, unclear prices, nothing in Urdu.
+- Advice in this form: do this, because (fact with link), first step this week, how to see that it works. Not only "be cheaper": also service, speed, guarantee, bundles, better pictures.
+- Watching them: keep the table and add a new date column each month, so changes show.
+- Common mistakes: comparing an offer price with a normal one, judging by the website's looks, taking the rating without the number of reviews.

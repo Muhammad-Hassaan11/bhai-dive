@@ -7,3 +7,9 @@ words: youtube, videos, video
 - Answer: for every video title, channel, link and three main points, then what they agree on and which one to watch first.
 - For your own video ideas: note which titles, lengths and subjects get many views compared with others of the same channel, and which questions the comments ask.
 - Do not like, subscribe or comment.
+- Notes for each video: title | channel | views | date | length | link | point 1 with minute | point 2 | point 3 | what it leaves out.
+- Teaching videos: write the steps in order, so that one can follow them without the video. Name the version of the program shown.
+- Reviews of products: say if the video is paid or has seller links in the description. Look for one critical video as well.
+- For the owner's channel, study 10 videos of 3 similar channels: words and numbers in the titles, length, the promise in the first 30 seconds of the transcript, subject. A video with many more views than usual on its channel shows a subject worth taking.
+- Give five ideas: title under 60 letters, the question it answers, why it should work (which video shows that), first sentence.
+- Title patterns: result plus time, mistake to avoid, this against that, for beginners. The video must keep what the title promises.

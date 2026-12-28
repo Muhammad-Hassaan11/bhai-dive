@@ -5,7 +5,7 @@ use anyhow::{ensure, Context, Result};
 use std::{fs, path::{Path, PathBuf}};
 
 /// A skill longer than this would crowd out the screen.
-const LONGEST: usize = 4000;
+const LONGEST: usize = 6000;
 const AT_ONCE: usize = 4;
 
 /// Skills that come with Bhai. A file of the owner with the same name takes the place of one.
@@ -13,10 +13,12 @@ const BUILT_IN: &[(&str, &str)] = &[
     ("blender", include_str!("skills/blender.md")),
     ("chrome", include_str!("skills/chrome.md")),
     ("clean-data", include_str!("skills/clean-data.md")),
+    ("competitor-research", include_str!("skills/competitor-research.md")),
     ("document-analysis", include_str!("skills/document-analysis.md")),
     ("download-page", include_str!("skills/download-page.md")),
     ("email", include_str!("skills/email.md")),
     ("excel", include_str!("skills/excel.md")),
+    ("export", include_str!("skills/export.md")),
     ("forms", include_str!("skills/forms.md")),
     ("graphs", include_str!("skills/graphs.md")),
     ("humanize", include_str!("skills/humanize.md")),
@@ -165,6 +167,8 @@ mod tests {
             ("mobile shop ke keywords nikalo", "keyword-research"), ("boss ko email likho", "writing"), ("is text ko humanize karo", "humanize"),
             ("Downloads folder ko tarteeb do", "organize-files"), ("is sheet ki safai karo", "clean-data"), ("meri unread emails ka khulasa do", "email"),
             ("ye prompt enhance karo: logo banao", "prompt-enhance"),
+            ("meri mobile shop ke competitors dekho, Excel mein table banao", "competitor-research"),
+            ("Word ki file ka pdf banao", "export"), ("is presentation ko export karo", "export"), ("Excel sheet ko CSV mein save karo", "export"),
             ("Chrome mein ye website kholo", "chrome"), ("Word mein proposal banao", "word-report"),
         ] {
             assert!(pages(dir.path(), "", goal).0.contains(&name.to_string()), "{goal}");

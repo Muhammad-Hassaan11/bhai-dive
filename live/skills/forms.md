@@ -5,3 +5,7 @@ words: form, forms, application, registration, bharo, bharna
 - Names as on the documents, phone and date in the format the form shows.
 - Several pages: check the page before Next. Read red text after it.
 - At the end go back to the top, compare every value, and tell the owner what you left empty and why.
+- Kinds of forms: job (dates of every post, gaps, notice period), university (names and marks as on the certificate), visa or office (names as in the passport, nothing abbreviated), shop account (only what has a *), survey (the owner's opinion, so ask).
+- Common traps: first and last name swapped, day and month swapped, country code already in front of the phone field, a dropdown that jumps back, a page that empties after a long wait. After Next, look back once if that is possible.
+- Long answers ("Why do you want this job?"): write a draft from the owner's facts, show it, and fill it in after they agree.
+- If the form names a limit, count the letters before typing.

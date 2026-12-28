@@ -9,3 +9,13 @@ words: email, emails, e mail, gmail, outlook, inbox, mail
 - "attached" in the text means a file must be there. Attach only the one the owner named.
 - Leave it as a draft unless the owner asked to send. If they did, compare address, names, numbers and dates once more, then click Send, and the app asks the owner.
 - Never delete, archive, block or mark as spam unless asked.
+- Ready replies:
+  Yes: agree, what happens next, date
+  No: thanks, clear no, short reason, another way if there is one
+  Need more: "To answer I need: 1. ... 2. ..."
+  Late answer: one short sorry, then the answer
+  Following up: refer to the earlier mail and its date, repeat the one question, name a date
+- Subject lines: "Invoice 214: payment due 5 January", "Question about your order", "Meeting moved to Tuesday 3 pm". Not "Hi" or "Urgent".
+- Signs of a fake: the address after @ does not fit the name, pressure, a changed bank account, a strange link, a file nobody expected. Tell the owner to call the known number.
+- Sorting an inbox for the owner: answer today, answer this week, only to read, unsure. Give it as a list and change nothing.
+- Key r replies in Gmail only if shortcuts are on, so click Reply instead.

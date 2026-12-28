@@ -53,7 +53,7 @@ Inside a goal, `sirf` or `only` sets a limit, `mat karna` or `don't` a ban, `peh
 
 ### Skills
 
-Eighteen come with Bhai: organizing files, cleaning data, email, improving prompts, Chrome, Blender, Excel, graphs, PowerPoint, Word reports, document analysis, forms, web research, YouTube research, downloading pages, keyword research, writing and humanizing text. They are in [live/skills](live/skills/). Research happens in the open browser, where you can watch it.
+Twenty come with Bhai: exporting from Word, Excel and PowerPoint, competitor research, organizing files, cleaning data, email, improving prompts, Chrome, Blender, Excel, graphs, PowerPoint, Word reports, document analysis, forms, web research, YouTube research, downloading pages, keyword research, writing and humanizing text. They are in [live/skills](live/skills/). Research happens in the open browser, where you can watch it.
 
 A skill tells Bhai how you want a kind of work done. Type `skill banao: bill: Excel kholo; shop ka naam A1 mein likho; total neeche`, or put a `.md` or `.txt` file in the skills folder (three dots, Skills folder):
 
@@ -64,7 +64,7 @@ words: bill, invoice, raseed
 - Never save over an old bill
 ```
 
-Bhai reads it when the goal, the step or the window has one of those words, at most four skills at a time and 4000 letters each. Your own come first, and one with the name of a built in skill replaces it. The text goes to the chosen model. A skill cannot switch off the Allow questions.
+Bhai reads it when the goal, the step or the window has one of those words, at most four skills at a time and 6000 letters each. Your own come first, and one with the name of a built in skill replaces it. The text goes to the chosen model. A skill cannot switch off the Allow questions.
 
 ### How it stays on the goal
 
