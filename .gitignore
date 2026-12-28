@@ -1,0 +1,18 @@
+/target/
+/.cargo-home/
+/.rustup/
+/rustup-init*.exe
+/bhai.exe
+
+# Private workspace data and local notes
+.env
+.env.*
+*.log
+session.json
+session.lock
+report-*.xlsx
+/demos/
+/reviews/bua dive chat .txt
+# Duplicate local copies of reviews already in reviews/
+/BUADIVE-REVIEW.md
+/FREEFALL-REVIEW.md

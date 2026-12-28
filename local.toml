@@ -1,0 +1,10 @@
+[routing]
+speech = "disabled"
+brain = "local"
+motor = "direct"
+verify = "os"
+
+[profiles.local]
+adapter = "ollama"
+model = "qwen3-vl:8b"
+endpoint = "http://127.0.0.1:11434"

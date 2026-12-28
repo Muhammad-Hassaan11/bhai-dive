@@ -1,0 +1,393 @@
+pub mod console;
+mod planner;
+mod report;
+mod store;
+#[cfg(test)]
+mod tests;
+pub use console::{demo, run};
+
+use anyhow::{bail, ensure, Context, Result};
+use report::Report;
+use serde::{Deserialize, Serialize};
+use std::{collections::VecDeque, path::Path};
+use store::Store;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Goal {
+    id: u64,
+    revision: u64,
+    title: String,
+    additions: Vec<String>,
+    evidence: Vec<String>,
+    paused: bool,
+    report: Option<Report>,
+}
+
+impl Goal {
+    fn status(&self) -> String {
+        let mut s = format!(
+            "#{} v{} | {} | {}",
+            self.id,
+            self.revision,
+            if self.paused { "paused" } else { "active" },
+            self.title
+        );
+        for a in &self.additions {
+            s += &format!("\n  Requirement: {a}")
+        }
+        for e in &self.evidence {
+            s += &format!("\n  Note: {e}")
+        }
+        if let Some(r) = &self.report {
+            s += &format!("\n  {}", r.status())
+        }
+        s
+    }
+
+    fn amend(&mut self, text: &str) -> Result<()> {
+        ensure!(!text.trim().is_empty(), "What should I add?");
+        if self.additions.iter().any(|a| a.eq_ignore_ascii_case(text)) {
+            return Ok(());
+        }
+        if let Some(r) = self.report.as_mut() {
+            let mut fields = r.fields;
+            let lower = normalize(text);
+            let mut recognized = false;
+            for word in lower.split(|c: char| c.is_whitespace() || c == ',' || c == '،') {
+                match word {
+                    "tax"|"taxes"|"ٹیکس"=>{fields.tax=true;recognized=true},
+                    "date"|"dates"|"تاریخ"=>{fields.date=true;recognized=true},
+                    "prices"|"price"|"قیمت"|"excel"=>recognized=true,
+                    "also" | "include" | "add" | "now" | "and" | "aur" | "bhi" | "karo"
+                    | "please" | "actually" | "use" | "اور" | "بھی" | "شامل" | "کرو" | "" => {},
+                    _=>bail!("Only price, tax and date fields are supported for invoices. No change made."),
+                }
+            }
+            ensure!(recognized, "Specify price, tax or date");
+            if fields == r.fields {
+                return Ok(());
+            }
+            r.fields = fields;
+        }
+        self.additions.push(text.into());
+        self.revision += 1;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct State {
+    version: u8,
+    next: u64,
+    stack: Vec<Goal>,
+    queue: VecDeque<Goal>,
+    history: Vec<String>,
+    hold: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            next: 1,
+            stack: vec![],
+            queue: VecDeque::new(),
+            history: vec![],
+            hold: false,
+        }
+    }
+}
+
+#[derive(PartialEq)]
+enum Start {
+    Main,
+    First,
+    Later,
+}
+
+impl State {
+    fn current(&self) -> Option<&Goal> {
+        self.stack.last()
+    }
+    fn goal(&mut self) -> Result<&mut Goal> {
+        self.stack
+            .last_mut()
+            .context("Start a goal or report first")
+    }
+    fn active(&self) -> Result<&Goal> {
+        let g = self.current().context("No active goal")?;
+        ensure!(!self.hold && !g.paused, "Paused. Use resume first");
+        Ok(g)
+    }
+    fn status(&self) -> String {
+        let mut s = self
+            .current()
+            .map(Goal::status)
+            .unwrap_or_else(|| "No active goal. Type help to begin.".into());
+        if self.hold {
+            s = format!("ON HOLD | Review before resume\n{s}")
+        }
+        for g in self.stack.iter().rev().skip(1) {
+            s += &format!("\n  Suspended #{} {}", g.id, g.title)
+        }
+        for g in &self.queue {
+            s += &format!("\n  Queued #{} {}", g.id, g.title)
+        }
+        s
+    }
+    fn start(&mut self, mode: Start, title: &str, report: Option<Report>) -> Result<()> {
+        ensure!(!title.trim().is_empty(), "Specify a task");
+        ensure!(
+            self.current().is_none() || mode != Start::Main,
+            "Existing goal retained. Use first, later or cancel this task"
+        );
+        ensure!(!self.hold, "Resume or cancel before starting another goal");
+        let g = Goal {
+            id: self.next,
+            revision: 1,
+            title: title.into(),
+            additions: vec![],
+            evidence: vec![],
+            paused: false,
+            report,
+        };
+        self.next += 1;
+        if mode == Start::Later && self.current().is_some() {
+            self.queue.push_back(g)
+        } else {
+            self.stack.push(g)
+        }
+        Ok(())
+    }
+    fn finish(&mut self, result: &str) -> Result<()> {
+        let g = self.stack.pop().context("No current task")?;
+        self.history
+            .push(format!("#{} v{} {} | {result}", g.id, g.revision, g.title));
+        if let Some(parent) = self.stack.last_mut() {
+            parent
+                .evidence
+                .push(format!("Side task #{} {} | {result}", g.id, g.title));
+        } else {
+            if let Some(next) = self.queue.pop_front() {
+                self.stack.push(next)
+            } else {
+                self.hold = false
+            }
+        }
+        Ok(())
+    }
+    fn pending(&self) -> bool {
+        self.current()
+            .and_then(|g| g.report.as_ref())
+            .is_some_and(|r| r.pending.is_some())
+    }
+}
+
+fn normalize(s: &str) -> String {
+    s.trim()
+        .trim_end_matches(['.', '!', '?', '؟', '۔'])
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+struct Engine {
+    epoch: u64,
+    store: Store,
+    state: State,
+}
+
+impl Engine {
+    fn open(dir: &Path) -> Result<Self> {
+        let (store, state) = Store::open(dir)?;
+        Ok(Self {
+            store,
+            state,
+            epoch: 0,
+        })
+    }
+    // Publish new in-memory state only after the checkpoint succeeds.
+    fn change(&mut self, op: impl FnOnce(&mut State) -> Result<()>) -> Result<()> {
+        let mut next = self.state.clone();
+        op(&mut next)?;
+        self.store.save(&next)?;
+        self.state = next;
+        self.epoch += 1;
+        Ok(())
+    }
+
+    fn step(&mut self) -> Result<String> {
+        self.state.active()?;
+        let mut message = String::new();
+        self.change(|s| {
+            message = s
+                .goal()?
+                .report
+                .as_mut()
+                .context("Only invoice reports run automatically")?
+                .step()?;
+            Ok(())
+        })?;
+        Ok(message)
+    }
+
+    fn save_report(&mut self) -> Result<String> {
+        let g = self.state.active()?;
+        let r = g.report.as_ref().context("No invoice report")?;
+        ensure!(
+            r.pending.is_none(),
+            "Use reconcile to inspect the last save"
+        );
+        r.validate()?;
+        let path = self
+            .store
+            .root
+            .join(format!("report-{}-v{}.xlsx", g.id, g.revision));
+        ensure!(
+            !path.try_exists()?,
+            "Output already exists. Move it aside before saving"
+        );
+        self.change(|s| {
+            s.goal()?.report.as_mut().context("No report")?.pending = Some(path.clone());
+            Ok(())
+        })?;
+        self.state
+            .active()?
+            .report
+            .as_ref()
+            .context("No report")?
+            .publish(&path)
+            .context("Save interrupted. Run reconcile before retrying")?;
+        self.reconcile()
+    }
+
+    fn reconcile(&mut self) -> Result<String> {
+        let g = self.state.active()?;
+        let report = g.report.as_ref().context("No report")?;
+        let path = report.pending.as_ref().context("No uncertain save")?;
+        if !path.try_exists()? {
+            self.change(|s| {
+                s.goal()?.report.as_mut().context("No report")?.pending = None;
+                Ok(())
+            })?;
+            return Ok(
+                "No workbook found. Check the destination before explicitly saving again.".into(),
+            );
+        }
+        report
+            .verify(path)
+            .context("Existing workbook differs. Kept on disk for inspection")?;
+        let result = format!("Verified {} | {}", path.display(), report.coverage());
+        self.change(|s| s.finish(&result))?;
+        Ok(result)
+    }
+
+    fn input(&mut self, line: &str) -> Result<String> {
+        let line = line.trim();
+        let text = normalize(line);
+        let (verb, arg) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        let arg = arg.trim();
+        let verb = verb.to_ascii_lowercase();
+        match text.as_str() {
+            "status" | "how far are you" | "kitna kaam hua" | "کتنا کام ہوا" => {
+                return Ok(self.state.status())
+            }
+            "history" => return Ok(self.state.history.join("\n")),
+            "save" => return self.save_report(),
+            "reconcile" => return self.reconcile(),
+            "step" => return self.step(),
+            "pause" | "ruko" | "bas" | "stop" | "رکو" | "بس" => self.change(|s| {
+                s.goal()?.paused = true;
+                Ok(())
+            })?,
+            "emergency stop" => self.change(|s| {
+                s.hold = true;
+                Ok(())
+            })?,
+            "resume" | "continue" | "report continue karo" | "جاری رکھو" => {
+                self.change(|s| {
+                    s.hold = false;
+                    if let Some(g) = s.stack.last_mut() {
+                        g.paused = false;
+                    }
+                    Ok(())
+                })?
+            }
+            "cancel everything" | "cancel all" => self.change(|s| {
+                for g in s.stack.drain(..).chain(s.queue.drain(..)) {
+                    let uncertain = g
+                        .report
+                        .and_then(|r| r.pending)
+                        .map(|p| format!(" | check {}", p.display()))
+                        .unwrap_or_default();
+                    s.history
+                        .push(format!("#{} Cancelled: {}{uncertain}", g.id, g.title));
+                }
+                s.hold = false;
+                Ok(())
+            })?,
+            _ if self.state.pending() => {
+                bail!("Use reconcile or cancel everything before changing the task")
+            }
+            "cancel this task" | "cancel" => self.change(|s| s.finish("Cancelled"))?,
+            "recheck" => self.change(|s| {
+                s.active()?;
+                s.goal()?.report.as_mut().context("No report")?.reset();
+                Ok(())
+            })?,
+            "clear history" => self.change(|s| {
+                s.history.clear();
+                Ok(())
+            })?,
+            _ => self.change(|s| s.handle_request(&verb, arg, line, &text))?,
+        }
+        Ok(self.state.status())
+    }
+}
+
+impl State {
+    fn handle_request(&mut self, verb: &str, arg: &str, line: &str, text: &str) -> Result<()> {
+        let amendment = [
+            "also ",
+            "now include ",
+            "include ",
+            "aur ",
+            "actually use ",
+            "اور ",
+        ]
+        .iter()
+        .any(|p| text.starts_with(p));
+        match verb {
+            "goal" => self.start(Start::Main, arg, None),
+            "first" => self.start(Start::First, arg, None),
+            "later" => self.start(Start::Later, arg, None),
+            "report" => {
+                ensure!(!arg.is_empty(), "Use report <folder>");
+                ensure!(
+                    self.current().is_none(),
+                    "Finish or cancel the current task before a new report"
+                );
+                let report = Report::new(Path::new(arg.trim_matches('"')))?;
+                let title = format!("Review invoices in {arg} and create an Excel report");
+                self.start(Start::Main, &title, Some(report))
+            }
+            "note" if !arg.is_empty() => {
+                self.goal()?.evidence.push(arg.into());
+                Ok(())
+            }
+            "done" if !arg.is_empty() => {
+                ensure!(
+                    self.active()?.report.is_none(),
+                    "Use save to verify a report"
+                );
+                self.finish(&format!("User confirmed: {arg}"))
+            }
+            "add" => self.goal()?.amend(arg),
+            _ if amendment => self.goal()?.amend(line),
+            _ => bail!(
+                "No changes. Use add to amend, first for a side task, later to queue, or help."
+            ),
+        }
+    }
+}

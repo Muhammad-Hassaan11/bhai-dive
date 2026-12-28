@@ -1,0 +1,44 @@
+﻿
+running 22 tests
+test agenda::tests::changes_revise_the_plan_but_added_clauses_do_not ... ok
+test agenda::tests::corrections_and_sequential_now_commands_replace_instead_of_stacking_ghosts ... ok
+test agenda::tests::distinguish_voice_and_keyboard_interruptions_from_live_edits ... ok
+test agenda::tests::explicit_discards_do_not_resurrect_the_current_goal ... ok
+test agenda::tests::mid_sentence_scratch_that_replaces_once_then_extends_without_restarting ... ok
+test agenda::tests::russian_follow_ups_reach_the_right_task ... ok
+test agenda::tests::voice_pause_before_the_subject_does_not_push_a_task ... ok
+test examples ... also include prices | same | revise=false | signal=Speech | merged=Review all files and save a report. also include prices
+include prices | interrupt | revise=false | signal=Speech | merged=-
+now include prices | replace | revise=false | signal=Speech | merged=-
+also search for prices | interrupt | revise=false | signal=Speech | merged=-
+how far are you | interrupt | revise=false | signal=Speech | merged=-
+do not submit it | interrupt | revise=false | signal=Speech | merged=-
+but do not submit it | same | revise=true | signal=Speech | merged=Review all files and save a report. but do not submit it
+ruko | interrupt | revise=false | signal=Speech | merged=-
+bas | interrupt | revise=false | signal=Speech | merged=-
+stop | stop | revise=false | signal=Stop | merged=-
+pause | interrupt | revise=false | signal=Speech | merged=-
+actually use Excel | same | revise=false | signal=Hold | merged=actually use Excel
+also include dates | same | revise=false | signal=Speech | merged=Review all files and save a report. also include dates
+cancel the previous task | drop previous | revise=false | signal=Speech | merged=-
+scratch that, open Word | replace | revise=false | signal=Speech | merged=-
+aur prices bhi add karo | interrupt | revise=false | signal=Speech | merged=-
+ok
+test russian::tests::complete_commands_map_to_known_english_ones ... ok
+test russian::tests::everything_else_is_left_to_the_model ... ok
+test russian::tests::incomplete_speech_waits_for_its_object ... ok
+test russian::tests::matching_is_far_below_one_audio_frame ... interpret: 10.517µs per call
+ok
+test russian::tests::openings_keep_the_rest_of_the_sentence ... ok
+test steerer::tests::adaptive_policy_handles_stop_hold_filler_prep_two_word_launch_and_dependencies ... ok
+test steerer::tests::dormant_wake_guard_distinguishes_direct_address_from_side_talk ... ok
+test steerer::tests::enter_confirms_once_but_a_second_command_still_runs ... ok
+test steerer::tests::russian_speech_follows_the_same_policy ... ok
+test steerer::tests::skips_pure_filler_initial_partial_and_fires_on_first_real_word ... ok
+test steerer::tests::steers_every_three_words_like_open_youtube_and_go_to_mrbeast ... ok
+test steerer::tests::typing_mode_waits_for_word_boundary ... ok
+test steerer::tests::uneven_decoder_bursts_keep_three_word_boundaries ... ok
+test steerer::tests::wait_for_the_target_before_discarding_a_task ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

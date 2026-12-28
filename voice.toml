@@ -1,0 +1,10 @@
+[routing]
+speech = "passthrough"
+brain = "live"
+motor = "direct"
+verify = "os"
+
+[profiles.live]
+adapter = "gemini-live"
+model = "gemini-4-live"
+api_key_env = "GEMINI_API_KEY"
