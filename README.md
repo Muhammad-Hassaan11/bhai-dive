@@ -2,6 +2,18 @@
 
 Bhai keeps the current assignment, additional requirements and checked work together. The new console is written in Rust. Its built-in task reviews structured text invoices and creates a verified Excel workbook. General goals are tracked manually with optional local AI advice. Live microphone and desktop control are separate legacy modes.
 
+## Project documentation
+
+| Document | What it covers |
+|---|---|
+| [Software requirements specification (SRS)](specs/02-srs.md) | Functional requirements, privacy targets, milestones and acceptance criteria |
+| [User stories](specs/01-user-stories.md) | 16 scenarios for changing, pausing and resuming work |
+| [Research overview](RESEARCH.md) | Design comparisons and lessons for Bhai |
+| [11 project reviews](reviews/README.md) | Source reviews and documentation studies of desktop and voice agents |
+| [Acceptance test plan](reviews/Test-Plan.md) | The 12-invoice exercise and interruption tests |
+
+The SRS and user stories describe planned behavior. The demo below shows what works today.
+
 ## Try the offline demo
 
 From a fresh checkout with stable Rust and Cargo installed, run the following in PowerShell.
@@ -91,4 +103,4 @@ cargo build --release --locked
 .\target\release\bhai.exe demo
 ```
 
-[User stories](specs/01-user-stories.md) · [Requirements](specs/02-srs.md) · [Research](reviews/README.md) · [Regression tests](agent/tests.rs)
+[Regression tests](agent/tests.rs)
