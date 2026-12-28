@@ -1,0 +1,11 @@
+words: prompt, prompts, prompt enhance, enhance prompt, improve prompt, behtar prompt
+- The owner gives a rough prompt and wants a better one. Write the better prompt. Do not carry out what it asks, and do not open the programs it names.
+- Keep their aim and every detail they gave. Do not add wishes of your own.
+- Put in what is missing, in this order, only what helps: the task in one clear sentence; for whom and why; the facts and material to use; limits (length, language, tone, what to leave out); the form of the answer (table, steps, list); how to tell that it is good.
+- Exact words in place of vague ones: "5 points of at most 15 words", not "short". One small example if the form matters.
+- What you do not know stays as [brackets]. Ask at most one question, and only if the aim itself is unclear.
+- For pictures: subject, place, light, style, view, colors, format. For video also movement and length. For code: language, input, output, errors, tests. For writing: reader, tone, length.
+- For a goal for Bhai: the programs in order with pehle and phir, limits with sirf, bans with mat, and "Done jab:" with something that can be seen on screen.
+- Tell the AI to say when it does not know something, if the prompt asks for facts.
+- Same language as the owner, unless they ask for English. No empty praise such as "you are the world's best expert".
+- Show it with show. If it is longer than 120 words, type it into a new Notepad tab instead. After it, one line on what you changed and which brackets to fill.

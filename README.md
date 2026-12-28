@@ -53,7 +53,7 @@ Inside a goal, `sirf` or `only` sets a limit, `mat karna` or `don't` a ban, `peh
 
 ### Skills
 
-Fourteen come with Bhai: Chrome, Blender, Excel, graphs, PowerPoint, Word reports, document analysis, forms, web research, YouTube research, downloading pages, keyword research, writing and humanizing text. They are in [live/skills](live/skills/). Research happens in the open browser, where you can watch it.
+Eighteen come with Bhai: organizing files, cleaning data, email, improving prompts, Chrome, Blender, Excel, graphs, PowerPoint, Word reports, document analysis, forms, web research, YouTube research, downloading pages, keyword research, writing and humanizing text. They are in [live/skills](live/skills/). Research happens in the open browser, where you can watch it.
 
 A skill tells Bhai how you want a kind of work done. Type `skill banao: bill: Excel kholo; shop ka naam A1 mein likho; total neeche`, or put a `.md` or `.txt` file in the skills folder (three dots, Skills folder):
 

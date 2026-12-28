@@ -1,0 +1,12 @@
+words: files, folder, folders, downloads folder, tarteeb, organize, organise, sort files
+- Work only in the folder the owner named. Never in Windows, Program Files, AppData, or inside a project folder with code.
+- Look first: open the folder in File Explorer, key ctrl+shift+6 for the details list, and scroll to the end. Note how many files there are and which kinds.
+- Plan at most 8 folders and put the plan in note. By kind: Pictures, Videos, Music, Documents, Sheets, Programs, Archives, Other. Or by month, customer or subject if the owner said so. More than 30 files: show the plan with ask before moving anything.
+- Make the folders with ctrl+shift+n, type the name, enter. Use one that is already there instead of a second one with a similar name.
+- Click the Type column heading to sort, so files of one kind stand together. Select them: click the first, then key shift+down until the last. Read the count at the bottom of the window.
+- Move: ctrl+x, open the target folder, ctrl+v, go back with alt+left. One kind at a time, then check that the count arrived.
+- Same name already there: choose "Compare info" or Skip. Never Replace.
+- Move only. Never delete, and never rename unless asked. Files that look double go in a folder "Check these" for the owner.
+- Leave alone what is open, still downloading (.crdownload, .part) or a shortcut.
+- A wrong move: ctrl+z at once.
+- At the end say how many files went into each folder and what was left where it was.

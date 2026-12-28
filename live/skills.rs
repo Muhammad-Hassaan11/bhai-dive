@@ -12,14 +12,18 @@ const AT_ONCE: usize = 4;
 const BUILT_IN: &[(&str, &str)] = &[
     ("blender", include_str!("skills/blender.md")),
     ("chrome", include_str!("skills/chrome.md")),
+    ("clean-data", include_str!("skills/clean-data.md")),
     ("document-analysis", include_str!("skills/document-analysis.md")),
     ("download-page", include_str!("skills/download-page.md")),
+    ("email", include_str!("skills/email.md")),
     ("excel", include_str!("skills/excel.md")),
     ("forms", include_str!("skills/forms.md")),
     ("graphs", include_str!("skills/graphs.md")),
     ("humanize", include_str!("skills/humanize.md")),
     ("keyword-research", include_str!("skills/keyword-research.md")),
+    ("organize-files", include_str!("skills/organize-files.md")),
     ("powerpoint", include_str!("skills/powerpoint.md")),
+    ("prompt-enhance", include_str!("skills/prompt-enhance.md")),
     ("research", include_str!("skills/research.md")),
     ("word-report", include_str!("skills/word-report.md")),
     ("writing", include_str!("skills/writing.md")),
@@ -159,6 +163,8 @@ mod tests {
             ("5 slides ki presentation banao", "powerpoint"), ("is pdf ko samjhao", "document-analysis"), ("ye form bharo", "forms"),
             ("solar panels par research karo", "research"), ("YouTube par videos dhoondo", "youtube-research"), ("ye page download karo", "download-page"),
             ("mobile shop ke keywords nikalo", "keyword-research"), ("boss ko email likho", "writing"), ("is text ko humanize karo", "humanize"),
+            ("Downloads folder ko tarteeb do", "organize-files"), ("is sheet ki safai karo", "clean-data"), ("meri unread emails ka khulasa do", "email"),
+            ("ye prompt enhance karo: logo banao", "prompt-enhance"),
             ("Chrome mein ye website kholo", "chrome"), ("Word mein proposal banao", "word-report"),
         ] {
             assert!(pages(dir.path(), "", goal).0.contains(&name.to_string()), "{goal}");
