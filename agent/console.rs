@@ -27,10 +27,10 @@ pub const HELP: &str = "Bhai | Local goal workspace
   cancel / cancel all
   status / history / clear history / help / exit
 
-Other modes: bhai demo, bhai preview, bhai local, bhai voice.
+Other modes: bhai live [goal] (desktop control), bhai demo, bhai preview, bhai local, bhai voice.
 The local workspace uses no microphone, cloud service or desktop automation.";
 
-fn root() -> Result<PathBuf> {
+pub(crate) fn root() -> Result<PathBuf> {
     if let Some(dir) = env::var_os("BHAI_HOME").filter(|d| !d.is_empty()) {
         return Ok(dir.into());
     }

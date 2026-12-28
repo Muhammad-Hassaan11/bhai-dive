@@ -1,6 +1,6 @@
 pub mod console;
 mod planner;
-mod report;
+pub(crate) mod report;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -13,18 +13,18 @@ use std::{collections::VecDeque, path::Path};
 use store::Store;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-struct Goal {
-    id: u64,
+pub(crate) struct Goal {
+    pub(crate) id: u64,
     revision: u64,
-    title: String,
-    additions: Vec<String>,
-    evidence: Vec<String>,
-    paused: bool,
-    report: Option<Report>,
+    pub(crate) title: String,
+    pub(crate) additions: Vec<String>,
+    pub(crate) evidence: Vec<String>,
+    pub(crate) paused: bool,
+    pub(crate) report: Option<Report>,
 }
 
 impl Goal {
-    fn status(&self) -> String {
+    pub(crate) fn status(&self) -> String {
         let mut s = format!(
             "#{} v{} | {} | {}",
             self.id,
@@ -76,13 +76,13 @@ impl Goal {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-struct State {
+pub(crate) struct State {
     version: u8,
     next: u64,
-    stack: Vec<Goal>,
-    queue: VecDeque<Goal>,
-    history: Vec<String>,
-    hold: bool,
+    pub(crate) stack: Vec<Goal>,
+    pub(crate) queue: VecDeque<Goal>,
+    pub(crate) history: Vec<String>,
+    pub(crate) hold: bool,
 }
 
 impl Default for State {
@@ -99,27 +99,27 @@ impl Default for State {
 }
 
 #[derive(PartialEq)]
-enum Start {
+pub(crate) enum Start {
     Main,
     First,
     Later,
 }
 
 impl State {
-    fn current(&self) -> Option<&Goal> {
+    pub(crate) fn current(&self) -> Option<&Goal> {
         self.stack.last()
     }
-    fn goal(&mut self) -> Result<&mut Goal> {
+    pub(crate) fn goal(&mut self) -> Result<&mut Goal> {
         self.stack
             .last_mut()
             .context("Start a goal or report first")
     }
-    fn active(&self) -> Result<&Goal> {
+    pub(crate) fn active(&self) -> Result<&Goal> {
         let g = self.current().context("No active goal")?;
         ensure!(!self.hold && !g.paused, "Paused. Use resume first");
         Ok(g)
     }
-    fn status(&self) -> String {
+    pub(crate) fn status(&self) -> String {
         let mut s = self
             .current()
             .map(Goal::status)
@@ -135,7 +135,7 @@ impl State {
         }
         s
     }
-    fn start(&mut self, mode: Start, title: &str, report: Option<Report>) -> Result<()> {
+    pub(crate) fn start(&mut self, mode: Start, title: &str, report: Option<Report>) -> Result<()> {
         ensure!(!title.trim().is_empty(), "Specify a task");
         ensure!(
             self.current().is_none() || mode != Start::Main,
@@ -159,7 +159,7 @@ impl State {
         }
         Ok(())
     }
-    fn finish(&mut self, result: &str) -> Result<()> {
+    pub(crate) fn finish(&mut self, result: &str) -> Result<()> {
         let g = self.stack.pop().context("No current task")?;
         self.history
             .push(format!("#{} v{} {} | {result}", g.id, g.revision, g.title));
@@ -183,7 +183,7 @@ impl State {
     }
 }
 
-fn normalize(s: &str) -> String {
+pub(crate) fn normalize(s: &str) -> String {
     s.trim()
         .trim_end_matches(['.', '!', '?', '؟', '۔'])
         .split_whitespace()
@@ -192,14 +192,14 @@ fn normalize(s: &str) -> String {
         .to_lowercase()
 }
 
-struct Engine {
+pub(crate) struct Engine {
     epoch: u64,
     store: Store,
-    state: State,
+    pub(crate) state: State,
 }
 
 impl Engine {
-    fn open(dir: &Path) -> Result<Self> {
+    pub(crate) fn open(dir: &Path) -> Result<Self> {
         let (store, state) = Store::open(dir)?;
         Ok(Self {
             store,
@@ -208,7 +208,7 @@ impl Engine {
         })
     }
     // Publish new in-memory state only after the checkpoint succeeds.
-    fn change(&mut self, op: impl FnOnce(&mut State) -> Result<()>) -> Result<()> {
+    pub(crate) fn change(&mut self, op: impl FnOnce(&mut State) -> Result<()>) -> Result<()> {
         let mut next = self.state.clone();
         op(&mut next)?;
         self.store.save(&next)?;
@@ -217,7 +217,7 @@ impl Engine {
         Ok(())
     }
 
-    fn step(&mut self) -> Result<String> {
+    pub(crate) fn step(&mut self) -> Result<String> {
         self.state.active()?;
         let mut message = String::new();
         self.change(|s| {
@@ -283,7 +283,7 @@ impl Engine {
         Ok(result)
     }
 
-    fn input(&mut self, line: &str) -> Result<String> {
+    pub(crate) fn input(&mut self, line: &str) -> Result<String> {
         let line = line.trim();
         let text = normalize(line);
         let (verb, arg) = line.split_once(char::is_whitespace).unwrap_or((line, ""));

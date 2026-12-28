@@ -1,5 +1,6 @@
 mod agent;
 mod continuity;
+mod live;
 use std::{
     env,
     io::{self, Write},
@@ -28,10 +29,34 @@ fn ask(label: &str) -> io::Result<String> {
     Ok(line.trim().to_owned())
 }
 
+/// Started from Explorer, the console belongs to us alone and only gets in the way.
+fn hide_own_console() {
+    use windows::Win32::{
+        System::Console::{GetConsoleProcessList, GetConsoleWindow},
+        UI::WindowsAndMessaging::{ShowWindow, SW_HIDE},
+    };
+    unsafe {
+        if GetConsoleProcessList(&mut [0; 2]) == 1 {
+            let _ = ShowWindow(GetConsoleWindow(), SW_HIDE);
+        }
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args().skip(1);
-    let mode = args.next().unwrap_or_else(|| "agent".into());
+    let mode = args.next().unwrap_or_else(|| "live".into());
     let profile = match mode.as_str() {
+        "live" => {
+            hide_own_console();
+            let goal = args.collect::<Vec<_>>().join(" ");
+            let result = live::run(Some(goal).filter(|g| !g.trim().is_empty()));
+            if let Err(e) = &result {
+                // With no console, a silent exit would look like a broken shortcut.
+                use windows::{core::{w, HSTRING}, Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING}};
+                unsafe { MessageBoxW(None, &HSTRING::from(format!("{e:#}")), w!("Bhai"), MB_ICONWARNING) };
+            }
+            return Ok(result?);
+        }
         "agent" => return Ok(agent::run()?),
         "demo" => return Ok(agent::demo()?),
         "--help" | "-h" | "help" => {
@@ -43,7 +68,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "voice" => Some("voice.toml"),
         _ => {
             return Err(
-                "Use bhai [agent|demo|preview|local|voice] [goal] [success condition]".into(),
+                "Use bhai [live|agent|demo|preview|local|voice] [goal] [success condition]".into(),
             )
         }
     };

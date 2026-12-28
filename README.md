@@ -1,6 +1,40 @@
-# Bhai 0.2 | Windows goal workspace
+# Bhai 0.3 | Windows desktop agent
 
-Bhai keeps the current assignment, additional requirements and checked work together. The new console is written in Rust. Its built-in task reviews structured text invoices and creates a verified Excel workbook. General goals are tracked manually with optional local AI advice. Live microphone and desktop control are separate legacy modes.
+Bhai keeps the current assignment, additional requirements and checked work together. The new console is written in Rust. Its built-in task reviews structured text invoices and creates a verified Excel workbook. General goals are tracked manually with optional local AI advice. Live mode controls the desktop. The older DeskDive launcher remains as a separate legacy mode.
+
+## Live mode
+
+Run `.\install.ps1` once. It builds Bhai and puts it on the Desktop and in the Start menu. Then double-click Bhai, type a goal and watch it work with your real mouse and keyboard. `bhai live "your goal"` does the same from a terminal.
+
+1. Open Settings, choose a model and paste its key. Keys go to Windows Credential Manager, or set `GEMINI_API_KEY`, `XAI_API_KEY` or `GROQ_API_KEY`.
+2. Allow that company to receive screenshots. Local models need no permission because nothing leaves the computer.
+3. Type a goal and press Start.
+
+| Model | Runs | Notes |
+|---|---|---|
+| Gemini | Google | Also powers two-way voice |
+| Groq | Groq | Hosts open models such as Qwen. Different from Grok |
+| Grok | xAI | |
+| Local | Ollama on this computer | `ollama pull qwen3-vl:4b` |
+| Claude Code | Anthropic | Uses the signed-in `claude` program |
+
+| You do | Bhai does |
+|---|---|
+| Type while it works and press Steer | Adds the instruction to the same goal |
+| Move the mouse | Holds back, then looks again |
+| Click or type in another window | Stops until you steer or press Resume |
+| Press Esc twice, or say ruko | Stops at once |
+| Ask what a paragraph says | Writes the answer beside it. It closes when the screen changes |
+| `save recipe weekly`, later `run recipe weekly` | Repeats a finished goal, using the old steps as guidance |
+
+Code enforces these limits, whatever the model says ([gate.rs](live/gate.rs)).
+
+- Sending, submitting, deleting, buying, installing, command shells and money pages wait for Allow once. The approval covers that one action on that one target.
+- It never types into password fields, blacks them out in screenshots and hides card numbers in text it reads. A card number visible elsewhere in the picture is not hidden.
+- Settings can block apps and sites, cap daily steps, require plan approval, switch the mouse or keyboard off and set pointer speed.
+- `%LOCALAPPDATA%\Bhai\actions.jsonl` records each action and its result. Typed text is recorded only as a character count.
+
+The risk check reads button names and window titles. An unlabeled icon or an unfamiliar language can get past it, so supervise important work.
 
 ## Project documentation
 
@@ -12,7 +46,7 @@ Bhai keeps the current assignment, additional requirements and checked work toge
 | [11 project reviews](reviews/README.md) | Source reviews and documentation studies of desktop and voice agents |
 | [Acceptance test plan](reviews/Test-Plan.md) | The 12-invoice exercise and interruption tests |
 
-The SRS and user stories describe planned behavior. The demo below shows what works today.
+The SRS and user stories describe planned behavior. Live mode and the demo below show what works today.
 
 ## Try the offline demo
 
